@@ -1821,6 +1821,28 @@ if (isset($_GET['get_client_contacts'])) {
 }
 
 /*
+ * New Contract - the client's contracts it can sit under (contractMasterChoices()),
+ * for js/contract_form.js to list when the client is picked there.
+ */
+if (isset($_GET['get_contract_masters'])) {
+    header('Content-Type: application/json');
+
+    enforceUserPermission('module_sales', 2);
+
+    $client_id = intval($_GET['client_id'] ?? 0);
+    $masters = [];
+    if ($client_id) {
+        enforceClientAccess();
+        foreach (contractMasterChoices($client_id) as $id => $row) {
+            $masters[] = ['contract_id' => $id, 'contract_name' => $row['contract_name'], 'template_id' => intval($row['contract_template_id']), 'description' => contractMasterDescription($row)];
+        }
+    }
+
+    echo json_encode(['masters' => $masters]);
+    exit;
+}
+
+/*
  * New Ticket - the other open tickets for the contact or asset picked, so a
  * second ticket for the same problem shows up before it is raised. With work
  * (Quick ticket - agent/js/ticket_quick.js), who has each and when it last

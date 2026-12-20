@@ -23,6 +23,7 @@ if ($contract) {
     if ($blocker !== '') {
         apiFormRefuse("Contract {$contract['contract_name']} wasn't deleted. $blocker");
     }
+    contractMasterRelease($contract_id);
     mysqli_query($mysqli, "DELETE FROM contracts WHERE contract_id = $contract_id");
     $delete_count = mysqli_affected_rows($mysqli);
     if ($delete_count > 0) {

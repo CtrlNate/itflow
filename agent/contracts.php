@@ -97,6 +97,16 @@ if (contractsReady()) {
     // Prepaid hours left on each
     $hours_left = contractHoursLeftFor(array_column($contracts, 'contract_id'));
 
+    // The master agreements the ones under one sit under - id => name (functions/contract_master.php)
+    $masters = [];
+    $master_ids = contractMastersReady() ? array_filter(array_map('intval', array_column($contracts, 'contract_parent_id'))) : [];
+    if ($master_ids) {
+        $sql = mysqli_query($mysqli, "SELECT contract_id, contract_name FROM contracts WHERE contract_id IN (" . implode(',', array_unique($master_ids)) . ")");
+        while ($master = mysqli_fetch_assoc($sql)) {
+            $masters[intval($master['contract_id'])] = $master['contract_name'];
+        }
+    }
+
     $row = mysqli_fetch_row(mysqli_query($mysqli, "SELECT " . implode(', ', array_map(function ($v) {
         return "COALESCE(SUM({$v['where']}), 0)";
     }, $views)) . " FROM contracts $joins WHERE 1 $filters"));
@@ -242,6 +252,7 @@ $csrf = $_SESSION['csrf_token'];
                             <span class="itflow-asset-icon itflow-asset-tone-other d-none d-sm-inline-flex" aria-hidden="true" title="<?= escapeHtml($type['label']) ?>"><i class="fas fa-fw <?= $type['icon'] ?>"></i></span>
                             <div class="min-w-0">
                                 <a class="fw-semibold text-body" href="<?= $row_url ?>"><?= escapeHtml($row['contract_name']) ?></a>
+                                <?php if (isset($masters[intval($row['contract_parent_id'] ?? 0)])) { ?><i class="fas fa-fw fa-sitemap text-body-secondary small ms-1" title="Under <?= escapeHtml($masters[intval($row['contract_parent_id'])]) ?>" data-contract-under></i><?php } ?>
                                 <div class="small text-body-secondary"><?= escapeHtml(contractTypeLabel($row['contract_type'])) ?>
                                     <?php $sign = $signing[$contract_id] ?? null;
                                     if ($sign && in_array($sign['key'], ['sent', 'viewed', 'countersign'], true)) { ?>

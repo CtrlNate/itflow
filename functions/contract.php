@@ -427,6 +427,12 @@ function contractFromInput(array $in, $kind = 'contract') {
     foreach (CONTRACT_SLA_PRIORITIES as $priority => $part) {
         $f['sla'][$part] = intval($in["sla_$part"] ?? 0);
     }
+    // Master agreements (functions/contract_master.php): what it sits under, whether sending waits for that to be signed, and the document's response times
+    if (contractMastersReady()) {
+        $f['require_parent_signed'] = !empty($in['require_parent_signed']) ? 1 : 0;
+        $f['show_slas'] = intval($in['show_slas'] ?? 1) ? 1 : 0;
+        $f[$kind === 'contract' ? 'parent_id' : 'parent_template_id'] = intval($in[$kind === 'contract' ? 'parent_id' : 'parent_template_id'] ?? 0);
+    }
     if ($kind === 'contract') {
         $f += [
             'client_id' => intval($in['client_id'] ?? 0),
@@ -467,6 +473,9 @@ function contractFromInput(array $in, $kind = 'contract') {
             return [$f, 'Pick an SLA from the list.'];
         }
     }
+    if (!empty($f['parent_template_id']) && ($f['parent_template_id'] === intval($in['contract_template_id'] ?? 0) || !contractTemplateRow($f['parent_template_id']))) {
+        return [$f, 'Pick another template for its contracts to sit under.'];
+    }
     if ($kind === 'contract') {
         if (!$f['client_id'] || !mysqli_num_rows(mysqli_query($mysqli, "SELECT client_id FROM clients WHERE client_id = {$f['client_id']} AND client_archived_at IS NULL" . clientScopeSql('client_id')))) {
             return [$f, 'Pick a client you can open.'];
@@ -490,6 +499,10 @@ function contractFromInput(array $in, $kind = 'contract') {
         }
         if ($f['template_id'] && !contractTemplateRow($f['template_id'])) {
             $f['template_id'] = 0;
+        }
+        $master_error = !empty($f['parent_id']) ? contractMasterError($f['parent_id'], $f['client_id'], intval($in['contract_id'] ?? 0)) : '';
+        if ($master_error !== '') {
+            return [$f, $master_error];
         }
     }
     return [$f, ''];
@@ -522,6 +535,13 @@ function contractTermsSetSql(array $f, $prefix) {
     if (function_exists('contractUnlimitedReady') && contractUnlimitedReady()) {
         $sql[] = "{$prefix}_unlimited_hours = " . intval($f['unlimited_hours'] ?? 0);
     }
+    if (array_key_exists('show_slas', $f)) {
+        $sql[] = "{$prefix}_require_parent_signed = " . intval($f['require_parent_signed']);
+        $sql[] = "{$prefix}_show_slas = " . intval($f['show_slas']);
+        if ($prefix === 'contract_template') {
+            $sql[] = "contract_template_parent_template_id = " . intval($f['parent_template_id']);
+        }
+    }
     if ($f['details'] !== null) {
         // Purified HTML - escapeSql() would strip its tags
         $sql[] = "{$prefix}_details = '" . mysqli_real_escape_string($mysqli, $f['details']) . "'";
@@ -537,7 +557,8 @@ function contractSetSql(array $f) {
         contract_client_id = {$f['client_id']}, contract_contact_id = {$f['contact_id']}, contract_owner_id = {$f['owner_id']}, contract_template_id = {$f['template_id']},
         contract_start_date = " . ($f['start_date'] !== '' ? "'" . escapeSql($f['start_date']) . "'" : 'NULL') . ",
         contract_end_date = " . ($f['end_date'] !== '' ? "'" . escapeSql($f['end_date']) . "'" : 'NULL') . ",
-        contract_notes = " . ($f['notes'] !== '' ? "'" . mysqli_real_escape_string($mysqli, $f['notes']) . "'" : 'NULL');
+        contract_notes = " . ($f['notes'] !== '' ? "'" . mysqli_real_escape_string($mysqli, $f['notes']) . "'" : 'NULL')
+        . (array_key_exists('parent_id', $f) ? ", contract_parent_id = " . intval($f['parent_id']) : '');
 }
 
 /*
@@ -644,6 +665,12 @@ function contractFromTemplateAdd($client_id, $template_id, $start = null, $owner
     foreach (CONTRACT_SLA_PRIORITIES as $priority => $part) {
         $in["sla_$part"] = intval($template["contract_template_sla_{$part}_id"]);
     }
+    // Under the client's contract from the template's parent template, held and with response times as the template says
+    if (contractMastersReady()) {
+        $in['parent_id'] = contractMasterFromTemplate($client_id, $template['contract_template_parent_template_id']);
+        $in['require_parent_signed'] = intval($template['contract_template_require_parent_signed']);
+        $in['show_slas'] = intval($template['contract_template_show_slas']);
+    }
     [$f, $error] = contractFromInput($in, 'contract');
     if ($error !== '') {
         return [0, $error];
@@ -735,6 +762,12 @@ function contractUpdate(array $row, array $f) {
         if (intval($row["contract_sla_{$part}_id"]) !== $sla_id) {
             $changes[] = "$part priority SLA changed";
         }
+    }
+    if (array_key_exists('parent_id', $f) && intval($row['contract_parent_id'] ?? 0) !== $f['parent_id']) {
+        $master_name = function ($id) {
+            return $id ? (string) getFieldById('contracts', $id, 'contract_name') : 'none';
+        };
+        $changes[] = 'master agreement from ' . $master_name(intval($row['contract_parent_id'])) . ' to ' . $master_name($f['parent_id']);
     }
     if (intval($row['contract_owner_id']) !== $f['owner_id']) {
         $changes[] = 'owner changed';
@@ -899,8 +932,10 @@ function contractDeleteBlocker(array $row) {
 
 /* What deleting a contract that can be deleted takes with it - for the confirm. */
 function contractDeleteWarning(array $row) {
+    $children = contractMasterChildCount(intval($row['contract_id'] ?? 0));
     return 'It goes for good, with any prepaid hours and signing requests on it.'
-        . (($row['contract_status'] ?? '') === 'Active' ? ' Cancel it instead to keep a record of it.' : '');
+        . (($row['contract_status'] ?? '') === 'Active' ? ' Cancel it instead to keep a record of it.' : '')
+        . ($children ? " The $children agreement" . ($children === 1 ? '' : 's') . " under it stay" . ($children === 1 ? 's' : '') . ", under no master agreement." : '');
 }
 
 /* Of these contracts (rows with contract_id and contract_status), the ones that can't be deleted - id => why. */

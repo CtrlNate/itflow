@@ -5,8 +5,11 @@
 // pick; anywhere else the form comes with the client's contacts already.
 // The end date follows the start and the term - a term's length less a day -
 // until it is changed by hand, and the line under the term says when notice
-// is due. Unlimited support hours hide the hours each month. The server
-// checks it all again.
+// is due. Unlimited support hours hide the hours each month. With master
+// agreements set up, picking a template whose contracts sit under another
+// template's picks the client's contract from that one - the same contract
+// contractMasterFromTemplate() would - and picking the client fetches the
+// contracts it can sit under. The server checks it all again.
 //
 // Wrapped in an IIFE because a modal can be opened, closed and opened again
 // in one page load, which re-runs this file.
@@ -47,6 +50,7 @@
         const term = form.querySelector('[data-contract-term]');
         const end = form.querySelector('[data-contract-end]');
         const noticeNote = form.querySelector('[data-contract-notice-note]');
+        const parent = form.querySelector('[data-contract-parent]');
         const field = function (name) {
             return form.querySelector('[data-contract-field="' + name + '"]');
         };
@@ -127,6 +131,54 @@
             });
         }
 
+        // The client's contract from the picked template's parent template - its options come
+        // first-choice first (contractMasterChoices()), so the first match is the one
+        function pickParent() {
+            const t = templates[template ? template.value : ''];
+            if (!parent || !t || !('parent_template_id' in t)) {
+                return;
+            }
+            const match = Array.prototype.find.call(parent.options, function (o) {
+                return t.parent_template_id > 0 && Number(o.dataset.template) === t.parent_template_id;
+            });
+            parent.value = match ? match.value : '0';
+            parent.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+
+        // The contracts the client picked has that it can sit under
+        let mastersAsked = 0;
+        function loadMasters() {
+            if (!parent || !client) {
+                return;
+            }
+            const asked = ++mastersAsked;
+            parent.innerHTML = '';
+            parent.add(new Option('- None -', '0'));
+            parent.value = '0';
+            if (!client.value) {
+                return;
+            }
+            itflowGet('/agent/ajax.php', {get_contract_masters: 'true', client_id: client.value}, function (data) {
+                if (asked !== mastersAsked) {
+                    return;
+                }
+                let masters = [];
+                try {
+                    masters = JSON.parse(data).masters || [];
+                } catch (e) {
+                    masters = [];
+                }
+                masters.forEach(function (row) {
+                    const option = new Option(row.contract_name, row.contract_id);
+                    option.dataset.template = row.template_id;
+                    option.dataset.icon = 'fas fa-file-contract';
+                    option.dataset.description = row.description;
+                    parent.add(option);
+                });
+                pickParent();
+            });
+        }
+
         function setValue(name, value) {
             const input = field(name);
             if (!input) {
@@ -157,7 +209,7 @@
                     setValue('name', t.name);
                 }
                 ['type', 'auto_renew', 'notice_days', 'rate_standard', 'rate_after_hours', 'net_terms', 'support_hours', 'details',
-                    'sla_low', 'sla_medium', 'sla_high', 'sla_urgent', 'monthly_hours', 'hours_alert', 'unlimited_hours'].forEach(function (name) {
+                    'sla_low', 'sla_medium', 'sla_high', 'sla_urgent', 'monthly_hours', 'hours_alert', 'unlimited_hours', 'require_parent_signed', 'show_slas'].forEach(function (name) {
                     if (name in t) {
                         setValue(name, t[name]);
                     }
@@ -168,6 +220,7 @@
                 }
                 term.value = String(t.term_months);
                 followTerm();
+                pickParent();
                 // Its unlimited hours and after-hours rate - what the Cover tab says they cover
                 const unlimited = field('unlimited_hours');
                 if (unlimited && window.itflowContractUnlimited) {
@@ -177,6 +230,7 @@
         }
         if (client && client.tagName === 'SELECT') {
             client.addEventListener('change', loadContacts);
+            client.addEventListener('change', loadMasters);
         }
         start.addEventListener('change', followTerm);
         term.addEventListener('change', followTerm);

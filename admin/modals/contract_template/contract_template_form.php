@@ -90,6 +90,36 @@ $tab = 'templateTab' . bin2hex(random_bytes(3));
                 </div>
             </div>
         </div>
+        <?php if (contractMastersReady()) {
+            // Master agreements - the template a client's contract from this one sits under (functions/contract_master.php)
+            $t_parent_id = intval($t_value('parent_template_id', 0));
+            $t_parents = contractTemplates();
+            if ($t_parent_id && !isset($t_parents[$t_parent_id]) && ($t_parent = contractTemplateRow($t_parent_id))) {
+                $t_parents[$t_parent_id] = $t_parent;
+            }
+            unset($t_parents[intval($t['contract_template_id'] ?? 0)]); ?>
+            <div class="row g-3 align-items-end mt-0">
+                <div class="col-md-7">
+                    <label class="form-label">Contracts from it sit under</label>
+                    <div class="input-group">
+                        <span class="input-group-text"><i class="fas fa-fw fa-sitemap"></i></span>
+                        <select class="form-select select2" name="parent_template_id">
+                            <option value="0">- Nothing - they stand alone -</option>
+                            <?php foreach ($t_parents as $parent_id => $parent) { ?>
+                                <option value="<?= $parent_id ?>"<?= $parent_id === $t_parent_id ? ' selected' : '' ?>><?= escapeHtml($parent['contract_template_name']) ?><?= $parent['contract_template_archived_at'] ? ' (archived)' : '' ?></option>
+                            <?php } ?>
+                        </select>
+                    </div>
+                </div>
+                <div class="col-md-5">
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" role="switch" name="require_parent_signed" value="1" id="<?= $tab ?>RequireParent"<?= intval($t_value('require_parent_signed', 0)) ? ' checked' : '' ?>>
+                        <label class="form-check-label" for="<?= $tab ?>RequireParent">Sent to sign once that is signed</label>
+                    </div>
+                </div>
+            </div>
+            <div class="form-text">A statement of work under a master agreement: a client's contract from this template sits under their latest contract from that one. Switched on, it can't be sent to sign until that one is signed by both.</div>
+        <?php } ?>
     </div>
 
     <div class="tab-pane fade" id="<?= $tab ?>Cover" role="tabpanel">
@@ -183,6 +213,14 @@ $tab = 'templateTab' . bin2hex(random_bytes(3));
             </div>
         <?php } ?>
         <div class="form-text">From Admin > Settings > Tickets > SLAs. While the contract is in force, the client's new tickets get them, and the default for a priority left on the default.</div>
+        <?php } ?>
+        <?php if (contractMastersReady()) { ?>
+            <input type="hidden" name="show_slas" value="0">
+            <div class="form-check form-switch mt-3 mb-1">
+                <input class="form-check-input" type="checkbox" role="switch" name="show_slas" value="1" id="<?= $tab ?>ShowSlas"<?= intval($t_value('show_slas', 1)) ? ' checked' : '' ?>>
+                <label class="form-check-label" for="<?= $tab ?>ShowSlas">Show response times on the document</label>
+            </div>
+            <div class="form-text">Off, the document leaves out its Response times section - for a statement of work whose master agreement sets them. Tickets still get the contract's SLAs either way, and [SLA] in the terms is still filled in.</div>
         <?php } ?>
     </div>
 

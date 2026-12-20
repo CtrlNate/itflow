@@ -25,3 +25,123 @@ function contractMastersReady() {
     return $ready;
 }
 
+/*
+ * The contracts $client_id's contract $contract_id can sit under - not
+ * archived, not cancelled, under nothing themselves, and not $contract_id -
+ * plus $keep (its master agreement now) whatever it has become. id => row
+ * (id, name, template id, status, start date), Active first, then Draft, the
+ * latest start first: the order contractMasterFromTemplate() picks in.
+ */
+function contractMasterChoices($client_id, $contract_id = 0, $keep = 0) {
+    global $mysqli;
+    $choices = [];
+    if (!contractMastersReady() || intval($client_id) <= 0) {
+        return $choices;
+    }
+    $sql = mysqli_query($mysqli, "SELECT contract_id, contract_name, contract_template_id, contract_status, contract_start_date FROM contracts
+        WHERE contract_client_id = " . intval($client_id) . " AND contract_id <> " . intval($contract_id) . "
+            AND ((contract_archived_at IS NULL AND contract_status <> 'Cancelled' AND contract_parent_id = 0) OR contract_id = " . intval($keep) . ")
+        ORDER BY contract_status = 'Active' DESC, contract_status = 'Draft' DESC, contract_start_date DESC, contract_id DESC");
+    while ($row = mysqli_fetch_assoc($sql)) {
+        $choices[intval($row['contract_id'])] = $row;
+    }
+    return $choices;
+}
+
+/*
+ * The master agreement a contract from a template sits under: the client's
+ * latest contract from $parent_template_id that isn't cancelled or archived -
+ * Active before Draft, then the latest start. Its id, or 0.
+ */
+function contractMasterFromTemplate($client_id, $parent_template_id) {
+    if (intval($parent_template_id) <= 0) {
+        return 0;
+    }
+    foreach (contractMasterChoices($client_id) as $id => $row) {
+        if (intval($row['contract_template_id']) === intval($parent_template_id)) {
+            return $id;
+        }
+    }
+    return 0;
+}
+
+/*
+ * Why $parent_id can't be the master agreement of $client_id's contract
+ * $contract_id (0 when new) - '' when it can. For contractFromInput().
+ */
+function contractMasterError($parent_id, $client_id, $contract_id = 0) {
+    global $mysqli;
+    $parent_id = intval($parent_id);
+    $contract_id = intval($contract_id);
+    if ($parent_id <= 0) {
+        return '';
+    }
+    $parent = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT contract_client_id, contract_parent_id FROM contracts WHERE contract_id = $parent_id"));
+    if (!$parent) {
+        return 'Pick a master agreement from the list.';
+    }
+    if (intval($parent['contract_client_id']) !== intval($client_id)) {
+        return 'A master agreement is one of the same client\'s contracts.';
+    }
+    if ($parent_id === $contract_id) {
+        return 'A contract can\'t sit under itself.';
+    }
+    if (intval($parent['contract_parent_id']) > 0) {
+        return 'That contract sits under a master agreement itself - pick that one.';
+    }
+    if ($contract_id > 0 && contractMasterChildCount($contract_id)) {
+        return 'It has agreements under it, so it can\'t sit under another.';
+    }
+    return '';
+}
+
+/** How many contracts sit under $contract_id. */
+function contractMasterChildCount($contract_id) {
+    global $mysqli;
+    if (!contractMastersReady()) {
+        return 0;
+    }
+    return intval(mysqli_fetch_row(mysqli_query($mysqli, "SELECT COUNT(*) FROM contracts WHERE contract_parent_id = " . intval($contract_id)))[0] ?? 0);
+}
+
+/* The contracts under $contract_id, the latest start first - each with its latest signing round's state ('signing', or null). */
+function contractMasterChildren($contract_id) {
+    global $mysqli;
+    $rows = [];
+    if (!contractMastersReady()) {
+        return $rows;
+    }
+    $sql = mysqli_query($mysqli, "SELECT contracts.*, client_archived_at FROM contracts LEFT JOIN clients ON contract_client_id = client_id
+        WHERE contract_parent_id = " . intval($contract_id) . " ORDER BY contract_start_date DESC, contract_id DESC");
+    while ($row = mysqli_fetch_assoc($sql)) {
+        $rounds = contractSignatureRounds(intval($row['contract_id']));
+        $row['signing'] = $rounds ? contractSignatureState($rounds[0]) : null;
+        $rows[] = $row;
+    }
+    return $rows;
+}
+
+/* The master agreement $row sits under - id and name - or null. */
+function contractMasterOf(array $row) {
+    global $mysqli;
+    $parent_id = intval($row['contract_parent_id'] ?? 0);
+    if (!contractMastersReady() || $parent_id <= 0) {
+        return null;
+    }
+    return mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT contract_id, contract_name, contract_status, contract_client_id FROM contracts WHERE contract_id = $parent_id")) ?: null;
+}
+
+/* Before $contract_id is deleted: what sits under it sits under nothing, as deleting a template does for contract_template_id. How many. */
+function contractMasterRelease($contract_id) {
+    global $mysqli;
+    if (!contractMastersReady()) {
+        return 0;
+    }
+    mysqli_query($mysqli, "UPDATE contracts SET contract_parent_id = 0 WHERE contract_parent_id = " . intval($contract_id));
+    return max(0, mysqli_affected_rows($mysqli));
+}
+
+/* A master agreement as its pick lists describe it - "Active · from Dec 1, 2026". */
+function contractMasterDescription(array $row) {
+    return implode(' · ', array_filter([(string) $row['contract_status'], !empty($row['contract_start_date']) ? 'from ' . date('M j, Y', strtotime($row['contract_start_date'])) : '']));
+}

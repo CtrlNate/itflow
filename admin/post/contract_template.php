@@ -70,6 +70,9 @@ if (isset($_GET['copy_contract_template'])) {
     if (contractUnlimitedReady()) {
         $columns[] = 'unlimited_hours';
     }
+    if (contractMastersReady()) {
+        array_push($columns, 'parent_template_id', 'require_parent_signed', 'show_slas');
+    }
     $columns = implode(', ', array_map(function ($column) { return "contract_template_$column"; }, $columns));
     mysqli_query($mysqli, "INSERT INTO contract_templates (contract_template_name, $columns)
         SELECT '" . escapeSql($new_name) . "', $columns FROM contract_templates WHERE contract_template_id = $contract_template_id");
@@ -111,8 +114,11 @@ if (isset($_GET['delete_contract_template'])) {
     $row = contractTemplatePostRow($_GET['delete_contract_template']);
     $contract_template_id = intval($row['contract_template_id']);
 
-    // Contracts started from it keep their terms - only the link back goes
+    // Contracts started from it keep their terms - only the link back goes, and templates whose contracts sat under its
     mysqli_query($mysqli, "UPDATE contracts SET contract_template_id = 0 WHERE contract_template_id = $contract_template_id");
+    if (contractMastersReady()) {
+        mysqli_query($mysqli, "UPDATE contract_templates SET contract_template_parent_template_id = 0 WHERE contract_template_parent_template_id = $contract_template_id");
+    }
     mysqli_query($mysqli, "DELETE FROM contract_templates WHERE contract_template_id = $contract_template_id");
 
     logAudit("Contract Template", "Delete", "$session_name deleted contract template " . escapeSql($row['contract_template_name']), 0, $contract_template_id);

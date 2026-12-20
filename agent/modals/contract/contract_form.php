@@ -8,7 +8,9 @@
  * contact, owner, and its term - start, length, end, renewal and notice.
  * Cover: support hours, hours included each month and when to tell the
  * owner they run low, rates, net terms and an SLA for each priority.
- * Terms: the agreement's words. Notes: internal. Picking a template fills
+ * Terms: the agreement's words. Notes: internal. Once master agreements are
+ * set up (functions/contract_master.php), the contract it sits under and
+ * whether sending waits for that to be signed. Picking a template fills
  * the fields from it, picking the client fetches its contacts, and the end
  * date follows the start and term until it is changed (js/contract_form.js).
  * The server checks it all again (contractFromInput()).
@@ -83,7 +85,17 @@ foreach ($c_templates as $template_id => $template) {
     foreach (CONTRACT_SLA_PRIORITIES as $part) {
         $c_template_data[$template_id]["sla_$part"] = intval($template["contract_template_sla_{$part}_id"]);
     }
+    if (contractMastersReady()) {
+        $c_template_data[$template_id] += ['parent_template_id' => intval($template['contract_template_parent_template_id']),
+            'require_parent_signed' => intval($template['contract_template_require_parent_signed']), 'show_slas' => intval($template['contract_template_show_slas'])];
+    }
 }
+
+// Master agreements (functions/contract_master.php) - the client's contracts it can sit under, or none when it has some under it
+$c_masters_on = contractMastersReady();
+$c_parent_id = intval($c_value('parent_id', 0));
+$c_children = $c_masters_on && !$c_new ? contractMasterChildCount(intval($c['contract_id'])) : 0;
+$c_masters = $c_masters_on && $c_client_id ? contractMasterChoices($c_client_id, $c_new ? 0 : intval($c['contract_id']), $c_parent_id) : [];
 $tab = 'contractTab' . bin2hex(random_bytes(3));
 
 ?>
@@ -143,6 +155,33 @@ $tab = 'contractTab' . bin2hex(random_bytes(3));
                 </div>
             <?php } else { ?>
                 <input type="hidden" name="client_id" value="<?= $c_client_id ?>" data-contract-client>
+            <?php } ?>
+
+            <?php if ($c_masters_on && $c_children) { ?>
+                <input type="hidden" name="parent_id" value="0">
+                <input type="hidden" name="require_parent_signed" value="0">
+                <p class="small text-secondary mb-3"><i class="fas fa-fw fa-sitemap me-1"></i>A master agreement - <?= $c_children ?> agreement<?= $c_children === 1 ? ' sits' : 's sit' ?> under it, so it sits under no other.</p>
+            <?php } elseif ($c_masters_on) { ?>
+                <div class="row g-3 mb-3 align-items-end">
+                    <div class="col-md-7">
+                        <label class="form-label">Under master agreement</label>
+                        <div class="input-group">
+                            <span class="input-group-text"><i class="fas fa-fw fa-sitemap"></i></span>
+                            <select class="form-select select2" name="parent_id" data-contract-parent>
+                                <option value="0">- None -</option>
+                                <?php foreach ($c_masters as $master_id => $master) { ?>
+                                    <option value="<?= $master_id ?>"<?= $master_id === $c_parent_id ? ' selected' : '' ?> data-template="<?= intval($master['contract_template_id']) ?>"<?= selectOptionData(['icon' => 'fas fa-file-contract', 'description' => contractMasterDescription($master)]) ?>><?= escapeHtml($master['contract_name']) ?></option>
+                                <?php } ?>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="col-md-5">
+                        <div class="form-check form-switch mb-2">
+                            <input class="form-check-input" type="checkbox" role="switch" name="require_parent_signed" value="1" id="<?= $tab ?>RequireParent"<?= intval($c_value('require_parent_signed', 0)) ? ' checked' : '' ?> data-contract-field="require_parent_signed">
+                            <label class="form-check-label" for="<?= $tab ?>RequireParent">Sent to sign once that is signed</label>
+                        </div>
+                    </div>
+                </div>
             <?php } ?>
 
             <div class="row g-3 mb-3">

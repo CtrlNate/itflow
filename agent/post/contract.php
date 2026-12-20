@@ -180,9 +180,11 @@ if (isset($_GET['delete_contract'])) {
         flashAlert("Contract <strong>" . escapeHtml($row['contract_name']) . "</strong> wasn't deleted. " . escapeHtml($blocker), 'error');
         redirect();
     }
+    // What sat under it stays, under no master agreement
+    $released = contractMasterRelease(intval($row['contract_id']));
     mysqli_query($mysqli, "DELETE FROM contracts WHERE contract_id = " . intval($row['contract_id']));
     logAudit("Contract", "Delete", "$session_name deleted contract " . escapeSql($row['contract_name']), $client_id, intval($row['contract_id']));
-    flashAlert("Contract <strong>" . escapeHtml($row['contract_name']) . "</strong> deleted", 'error');
+    flashAlert("Contract <strong>" . escapeHtml($row['contract_name']) . "</strong> deleted" . ($released ? " - the $released agreement" . ($released === 1 ? '' : 's') . " under it stay" . ($released === 1 ? 's' : '') . ", under no master agreement" : ''), 'error');
 
     redirect("contracts.php?client_id=$client_id");
 
