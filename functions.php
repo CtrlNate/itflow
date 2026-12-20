@@ -130,6 +130,7 @@ require_once __DIR__ . '/functions/contract.php';
 require_once __DIR__ . '/functions/contract_signature.php';
 require_once __DIR__ . '/functions/contract_hours.php';
 require_once __DIR__ . '/functions/contract_billing.php';
+require_once __DIR__ . '/functions/contract_master.php';
 require_once __DIR__ . '/functions/products.php';
 require_once __DIR__ . '/functions/quote_pricing.php';
 require_once __DIR__ . '/functions/quote_images.php';
