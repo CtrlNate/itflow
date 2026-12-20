@@ -23,6 +23,7 @@ $update_count = false;
 if ($contract) {
     $in = apiFormInput($contract_map, $contract);
     $in['client_id'] = $contract['contract_client_id'];
+    $in['contract_id'] = $contract_id;
     $in['status'] = $contract['contract_status'] === 'Draft' ? 'Draft' : 'Active';
     [$fields, $error] = contractFromInput($in, 'contract');
     if ($error !== '') {

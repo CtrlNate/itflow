@@ -35,6 +35,14 @@ $contract_map = [
     'contract_hours_alert' => ['hours_alert', 'contract_hours_alert'],
     'contract_unlimited_hours' => ['unlimited_hours', 'contract_unlimited_hours'],
 ];
+// Master agreements (functions/contract_master.php) - once scripts/master_agreements_schema.php has run
+if (contractMastersReady()) {
+    $contract_map += [
+        'contract_parent_id' => ['parent_id', 'contract_parent_id'],
+        'contract_require_parent_signed' => ['require_parent_signed', 'contract_require_parent_signed'],
+        'contract_show_slas' => ['show_slas', 'contract_show_slas'],
+    ];
+}
 
 // A kind of contract that isn't one is turned down, not taken as managed
 if (array_key_exists('contract_type', $_POST) && !isset(CONTRACT_TYPES[(string) $_POST['contract_type']])) {
