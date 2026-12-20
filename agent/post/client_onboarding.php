@@ -270,7 +270,12 @@ if (isset($_POST['client_onboarding_agreement'])) {
 
     $message = "Contract <strong>" . escapeHtml($row['contract_name']) . "</strong> started";
     $tone = 'success';
-    if ($send) {
+    // Waiting for its master agreement to be signed - a draft, sent from the contract once that is
+    $held = $send ? contractMasterHold($row) : '';
+    if ($held !== '') {
+        $message .= " as a draft, not sent to sign. " . escapeHtml($held);
+        $tone = 'warning';
+    } elseif ($send) {
         $note = mb_substr(trim((string) ($_POST['note'] ?? '')), 0, 2000);
         [$round_id, $queued] = contractSignatureSend($row, (string) $signer['contact_name'], trim((string) $signer['contact_email']), intval($signer['contact_id']), $note, $session_user_id);
         logAudit("Contract", "Send", "$session_name sent contract " . escapeSql($row['contract_name']) . " for signature to " . escapeSql("{$signer['contact_name']} <{$signer['contact_email']}>"), $client_id, $contract_id);

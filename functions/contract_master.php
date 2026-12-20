@@ -185,3 +185,19 @@ function contractMasterPlaceholderValues(array $row) {
         'master start date' => $master_start !== '' ? date('M j, Y', strtotime($master_start)) : '',
     ];
 }
+
+/*
+ * Why $row can't be sent to sign yet - its master agreement isn't signed by
+ * both, and it is set to wait for that (contract_require_parent_signed) - or
+ * '' when it can. Raw text. Send to Sign, its handler and the API check it.
+ */
+function contractMasterHold(array $row) {
+    if (!contractMastersReady() || !intval($row['contract_require_parent_signed'] ?? 0)) {
+        return '';
+    }
+    $master = contractMasterOf($row);
+    if (!$master || contractMasterSignedAt($master['contract_id']) !== '') {
+        return '';
+    }
+    return "It waits for its master agreement, {$master['contract_name']}, to be signed by both.";
+}

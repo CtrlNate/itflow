@@ -5,7 +5,8 @@
  * name and address typed in, with a note for them. The email has a link to
  * read and sign it (guest/guest_view_contract.php); it can be signed in the
  * client portal too. Says what in the document has nothing to fill it in,
- * and what sending again does to a request already out or a copy signed.
+ * and what sending again does to a request already out or a copy signed. One
+ * waiting for its master agreement to be signed says so, and isn't sent.
  */
 
 require_once '../../../includes/modal_header.php';
@@ -44,6 +45,8 @@ if (!$contract || !contractSignaturesReady() || in_array($contract['contract_sta
     $pending = $rounds && contractSignaturePending($rounds[0]) ? $rounds[0] : null;
     $signed = contractSignatureSigned($rounds);
     $unfilled = contractUnfilled(contractDocumentHtml($contract));
+    // Waiting for its master agreement to be signed (functions/contract_master.php)
+    $held = contractMasterHold($contract);
     $draft_start = $contract['contract_status'] === 'Draft' ? (!empty($contract['contract_start_date']) ? date('M j, Y', strtotime($contract['contract_start_date'])) : 'the day it is countersigned') : '';
     ?>
 
@@ -56,6 +59,9 @@ if (!$contract || !contractSignaturesReady() || in_array($contract['contract_sta
     <input type="hidden" name="contract_id" value="<?= intval($contract['contract_id']) ?>">
     <div class="modal-body">
 
+        <?php if ($held !== '') { ?>
+            <div class="alert alert-warning small py-2" data-contract-held><i class="fas fa-fw fa-sitemap me-1"></i><?= escapeHtml($held) ?></div>
+        <?php } ?>
         <?php if ($pending) { ?>
             <div class="alert alert-info small py-2"><i class="fas fa-fw fa-info-circle me-1"></i>It is already out for signature with <strong><?= escapeHtml($pending['contract_signature_sent_to_name']) ?></strong> (<?= escapeHtml(contractSignatureState($pending)['when']) ?>). Sending it now withdraws that request<?= !empty($pending['contract_signature_client_signed_at']) ? ', signature and all' : '' ?>.</div>
         <?php } elseif ($signed) { ?>
@@ -107,7 +113,7 @@ if (!$contract || !contractSignaturesReady() || in_array($contract['contract_sta
     </div>
     <div class="modal-footer">
         <a class="btn btn-link me-auto" href="contract_document.php?client_id=<?= $client_id ?>&contract_id=<?= intval($contract['contract_id']) ?>" target="_blank" rel="noopener"><i class="fas fa-eye me-2"></i>Preview</a>
-        <button type="submit" name="send_contract_signature" class="btn btn-primary fw-bold"><i class="fas fa-paper-plane me-2"></i>Send</button>
+        <button type="submit" name="send_contract_signature" class="btn btn-primary fw-bold"<?= $held !== '' ? ' disabled' : '' ?>><i class="fas fa-paper-plane me-2"></i>Send</button>
         <button type="button" class="btn btn-light" data-bs-dismiss="modal"><i class="fas fa-times me-2"></i>Cancel</button>
     </div>
 </form>

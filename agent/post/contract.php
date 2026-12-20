@@ -209,6 +209,11 @@ if (isset($_POST['send_contract_signature'])) {
         flashAlert("The client is archived - restore them before sending them a contract to sign", 'error');
         redirect();
     }
+    $held = contractMasterHold($row);
+    if ($held !== '') {
+        flashAlert(escapeHtml($held), 'error');
+        redirect();
+    }
 
     // One of the client's contacts, or a name and an address typed in
     $contact_id = intval($_POST['contact_id'] ?? 0);

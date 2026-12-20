@@ -50,6 +50,10 @@ if ($contract) {
     if (!empty(getFieldById('clients', $client_id, 'client_archived_at'))) {
         apiFormRefuse('The client is archived - restore them before sending them a contract to sign');
     }
+    $held = contractMasterHold($contract);
+    if ($held !== '') {
+        apiFormRefuse($held);
+    }
     $contact_id = intval($_POST['contact_id'] ?? 0);
     if ($contact_id > 0) {
         $contact = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT contact_name, contact_email FROM contacts WHERE contact_id = $contact_id AND contact_client_id = $client_id AND contact_archived_at IS NULL"));
