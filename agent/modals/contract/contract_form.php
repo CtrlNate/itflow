@@ -10,7 +10,8 @@
  * owner they run low, rates, net terms and an SLA for each priority.
  * Terms: the agreement's words. Notes: internal. Once master agreements are
  * set up (functions/contract_master.php), the contract it sits under and
- * whether sending waits for that to be signed. Picking a template fills
+ * whether sending waits for that to be signed, and whether the document shows
+ * the response times. Picking a template fills
  * the fields from it, picking the client fetches its contacts, and the end
  * date follows the start and term until it is changed (js/contract_form.js).
  * The server checks it all again (contractFromInput()).
@@ -387,6 +388,14 @@ $tab = 'contractTab' . bin2hex(random_bytes(3));
                 </div>
             <?php } ?>
             <div class="form-text">From Admin > Settings > Tickets > SLAs. While the contract is in force, the client's new tickets get them, and the default for a priority left on the default.</div>
+            <?php } ?>
+            <?php if ($c_masters_on) { ?>
+                <input type="hidden" name="show_slas" value="0">
+                <div class="form-check form-switch mt-3 mb-1">
+                    <input class="form-check-input" type="checkbox" role="switch" name="show_slas" value="1" id="<?= $tab ?>ShowSlas"<?= intval($c_value('show_slas', 1)) ? ' checked' : '' ?> data-contract-field="show_slas">
+                    <label class="form-check-label" for="<?= $tab ?>ShowSlas">Show response times on the document</label>
+                </div>
+                <div class="form-text">Off, the document leaves out its Response times section - for a statement of work whose master agreement sets them. Tickets still get the contract's SLAs either way, and [SLA] in the terms is still filled in.</div>
             <?php } ?>
         </div>
 

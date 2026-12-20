@@ -286,8 +286,11 @@ function contractDocumentHtml(array $row, $as_of = null, $old_wording = 0) {
     }
     $html .= '</tbody></table>';
 
-    $html .= '<h2 class="itflow-contract-doc-heading">Response times</h2>';
-    $html .= contractSlaTableHtml($row, $as_of, $old_wording);
+    // Left out when switched off - a statement of work whose master agreement sets them (functions/contract_master.php)
+    if (!contractMastersReady() || intval($row['contract_show_slas'] ?? 1)) {
+        $html .= '<h2 class="itflow-contract-doc-heading">Response times</h2>';
+        $html .= contractSlaTableHtml($row, $as_of, $old_wording);
+    }
 
     $terms = trim((string) $row['contract_details']) !== '' ? contractFillTerms(documentHtmlPurify((string) $row['contract_details']), $row, $as_of, $old_wording) : '';
     if (trim(strip_tags($terms, '<img><table>')) !== '') {
