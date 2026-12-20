@@ -190,7 +190,7 @@ function contractPlaceholderValues(array $row, $as_of = null, $old_wording = 0) 
         'owner' => (string) ($row['owner_name'] ?? ''),
         'sla' => implode('; ', $slas),
         'date' => $day($as_of),
-    ];
+    ] + contractMasterPlaceholderValues($row);
 }
 
 /*

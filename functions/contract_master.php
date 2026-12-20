@@ -145,3 +145,43 @@ function contractMasterRelease($contract_id) {
 function contractMasterDescription(array $row) {
     return implode(' · ', array_filter([(string) $row['contract_status'], !empty($row['contract_start_date']) ? 'from ' . date('M j, Y', strtotime($row['contract_start_date'])) : '']));
 }
+
+/*
+ * The placeholders a contract under a master agreement can use - what each
+ * becomes. Listed under the terms editor beside CONTRACT_PLACEHOLDERS once
+ * master agreements are set up (includes/contract_placeholders.php).
+ */
+const CONTRACT_MASTER_PLACEHOLDERS = [
+    'Master Contract' => "the master agreement's name",
+    'Master Date' => 'the day the master agreement was signed by both - left as written until it is',
+    'Master Start Date' => 'the day the master agreement starts',
+];
+
+/*
+ * When the latest round of $contract_id signed by both was signed by both -
+ * 'Y-m-d H:i:s', the later of the two signatures - or '' while none is.
+ */
+function contractMasterSignedAt($contract_id) {
+    $round = contractSignaturesReady() ? contractSignatureSigned(contractSignatureRounds($contract_id)) : null;
+    return $round ? (string) max($round['contract_signature_client_signed_at'], $round['contract_signature_agent_signed_at']) : '';
+}
+
+/*
+ * What CONTRACT_MASTER_PLACEHOLDERS become for $row - lowercase name => value,
+ * for contractPlaceholderValues(). Empty with no master agreement (nothing is
+ * filled in), and [] until master agreements are set up.
+ */
+function contractMasterPlaceholderValues(array $row) {
+    if (!contractMastersReady()) {
+        return [];
+    }
+    $master = contractMasterOf($row);
+    $master_start = $master ? (string) getFieldById('contracts', $master['contract_id'], 'contract_start_date') : '';
+    $signed = $master ? contractMasterSignedAt($master['contract_id']) : '';
+    // As [Start Date] has its days
+    return [
+        'master contract' => $master ? (string) $master['contract_name'] : '',
+        'master date' => $signed !== '' ? date('M j, Y', strtotime($signed)) : '',
+        'master start date' => $master_start !== '' ? date('M j, Y', strtotime($master_start)) : '',
+    ];
+}
