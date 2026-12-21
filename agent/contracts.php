@@ -189,7 +189,7 @@ $csrf = $_SESSION['csrf_token'];
                 <div class="col-lg-3 col-md-6">
                     <select class="form-select select2" name="type" onchange="this.form.submit()" aria-label="Type">
                         <option value="">- Any type -</option>
-                        <?php foreach (CONTRACT_TYPES as $key => $type) { ?>
+                        <?php foreach (contractTypes() as $key => $type) { ?>
                             <option value="<?= $key ?>" <?= $type_filter === $key ? 'selected' : '' ?> data-icon="fas <?= $type['icon'] ?>"><?= escapeHtml($type['label']) ?></option>
                         <?php } ?>
                     </select>

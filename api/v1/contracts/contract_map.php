@@ -45,6 +45,6 @@ if (contractMastersReady()) {
 }
 
 // A kind of contract that isn't one is turned down, not taken as managed
-if (array_key_exists('contract_type', $_POST) && !isset(CONTRACT_TYPES[(string) $_POST['contract_type']])) {
-    apiFormRefuse('contract_type is one of: ' . implode(', ', array_keys(CONTRACT_TYPES)));
+if (array_key_exists('contract_type', $_POST) && !isset(contractTypes()[(string) $_POST['contract_type']])) {
+    apiFormRefuse('contract_type is one of: ' . implode(', ', array_keys(contractTypes())));
 }

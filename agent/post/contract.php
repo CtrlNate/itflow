@@ -347,7 +347,7 @@ if (isset($_POST['add_contract_hours'])) {
         flashAlert("Prepaid hours need the database update - run it from Maintenance > Update first", 'error');
         redirect();
     }
-    if (!($row['contract_status'] === 'Draft' || contractHoursLive($row))) {
+    if ($row['contract_type'] === 'document' || !($row['contract_status'] === 'Draft' || contractHoursLive($row))) {
         flashAlert("Hours are added to a draft or active contract, or a cancelled one until its last day - renew it first", 'error');
         redirect();
     }

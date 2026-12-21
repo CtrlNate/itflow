@@ -251,3 +251,36 @@ function contractMasterHold(array $row) {
     }
     return "It waits for {$parent['contract_name']}, which it sits under, to be signed by both.";
 }
+
+/*
+ * The kinds of contract to pick from - CONTRACT_TYPES, with Document once
+ * master agreements are set up. A Document is something to sign with no
+ * rates, hours or SLAs - a risk the client accepts, rules of engagement. It
+ * is never the contract a ticket's rate or SLA, or an invoice's net terms,
+ * come from (contractTermsContracts()), and its document is its words alone.
+ */
+function contractTypes() {
+    return contractMastersReady() ? CONTRACT_TYPES : array_diff_key(CONTRACT_TYPES, ['document' => true]);
+}
+
+/* A Document's fields from contractFromInput() - whatever was sent for rates, net terms, hours and SLAs left out. */
+function contractDocumentFields(array $f) {
+    return array_merge($f, ['rate_standard' => null, 'rate_after_hours' => null, 'net_terms' => null, 'support_hours' => '', 'monthly_hours' => 0.0, 'unlimited_hours' => 0,
+        'hours_alert' => 0.0, 'sla' => array_fill_keys(CONTRACT_SLA_PRIORITIES, 0)]);
+}
+
+/* Why contract $contract_id can't be a Document - '' when it can, as a new one (0) always can. */
+function contractDocumentError($contract_id) {
+    global $mysqli;
+    $row = contractRow($contract_id);
+    if (!$row || $row['contract_type'] === 'document') {
+        return '';
+    }
+    if (contractHoursReady() && contractBlocks($contract_id)) {
+        return 'It has prepaid hours, so it can\'t be a Document.';
+    }
+    if (contractBillingReady() && contractRecurringRow($row)) {
+        return 'A recurring invoice bills it, so it can\'t be a Document - unlink that first.';
+    }
+    return '';
+}

@@ -279,5 +279,13 @@
                 }
             });
         });
+        // A Document has no rates, hours or SLAs, so no Cover tab - on a contract and a template alike
+        document.addEventListener('change', function (e) {
+            const type = e.target.closest('[data-contract-type]');
+            const cover = type && type.closest('form').querySelector('[data-contract-cover-tab]');
+            if (cover) {
+                cover.hidden = type.value === 'document';
+            }
+        });
     }
 })();

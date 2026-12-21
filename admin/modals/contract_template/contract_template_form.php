@@ -28,7 +28,7 @@ $tab = 'templateTab' . bin2hex(random_bytes(3));
 
 <ul class="nav nav-pills nav-fill flex-nowrap overflow-auto mb-3 itflow-asset-form-tabs" role="tablist">
     <li class="nav-item"><a class="nav-link active" data-bs-toggle="pill" href="#<?= $tab ?>General" role="tab"><i class="fas fa-fw fa-file-contract me-2 d-none d-lg-inline"></i>Template</a></li>
-    <li class="nav-item"><a class="nav-link" data-bs-toggle="pill" href="#<?= $tab ?>Cover" role="tab"><i class="fas fa-fw fa-shield-alt me-2 d-none d-lg-inline"></i>Cover</a></li>
+    <li class="nav-item"<?= $t_value('type') === 'document' ? ' hidden' : '' ?> data-contract-cover-tab><a class="nav-link" data-bs-toggle="pill" href="#<?= $tab ?>Cover" role="tab"><i class="fas fa-fw fa-shield-alt me-2 d-none d-lg-inline"></i>Cover</a></li>
     <li class="nav-item"><a class="nav-link" data-bs-toggle="pill" href="#<?= $tab ?>Terms" role="tab"><i class="fas fa-fw fa-file-alt me-2 d-none d-lg-inline"></i>Terms</a></li>
 </ul>
 
@@ -46,8 +46,8 @@ $tab = 'templateTab' . bin2hex(random_bytes(3));
                 <label class="form-label">Type</label>
                 <div class="input-group">
                     <span class="input-group-text"><i class="fas fa-fw fa-layer-group"></i></span>
-                    <select class="form-select select2" name="type">
-                        <?php foreach (CONTRACT_TYPES as $key => $type) { ?>
+                    <select class="form-select select2" name="type" data-contract-type>
+                        <?php foreach (contractTypes() as $key => $type) { ?>
                             <option value="<?= $key ?>"<?= $t_value('type', 'managed') === $key ? ' selected' : '' ?><?= selectOptionData(['description' => $type['about']]) ?>><?= escapeHtml($type['label']) ?></option>
                         <?php } ?>
                     </select>

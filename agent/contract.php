@@ -74,12 +74,14 @@ if (!$contract || ($client_url && intval($contract['contract_client_id']) !== in
     $hours_uses = $show_hours ? contractHoursUses($contract_id, 20) : [];
     // Drawn from while active, and once cancelled, until its last day
     $hours_live = $hours_on && contractHoursLive($contract, $today);
-    $can_hours = $hours_on && $can_edit && ($status === 'Draft' || $hours_live);
+    // A Document sets no terms and nothing bills it (functions/contract_master.php)
+    $document_only = $contract['contract_type'] === 'document';
+    $can_hours = $hours_on && $can_edit && !$document_only && ($status === 'Draft' || $hours_live);
     $hours_alert = $hours_on ? floatval($contract['contract_hours_alert']) : 0;
     $hours_low = $show_hours && $hours_live && !$hours['unlimited'] && $hours['bought'] > 0 && ($hours['left'] <= 0 || ($hours_alert > 0 && $hours['left'] < $hours_alert));
     // In force today - its SLAs, rates and net terms are the client's - and the recurring invoice that bills it
     $in_force = contractInForceOn($contract, $today);
-    $billing_on = contractBillingReady() && intval($config_module_enable_accounting) === 1;
+    $billing_on = !$document_only && contractBillingReady() && intval($config_module_enable_accounting) === 1;
     $recurring = $billing_on ? contractRecurringRow($contract) : null;
     $can_link = $billing_on && $can_edit && !$recurring && (contractRecurringShouldRun($contract) || $status === 'Draft');
     $currency = $session_company_currency ?? '';
@@ -395,6 +397,7 @@ if (!$contract || ($client_url && intval($contract['contract_client_id']) !== in
 
         <div class="col-xl-8 col-lg-7">
 
+            <?php if (!$document_only) { ?>
             <div class="card mb-3">
                 <div class="card-header"><h3 class="card-title mb-0"><i class="fas fa-fw fa-shield-alt text-secondary me-2"></i>What it covers</h3></div>
                 <div class="card-body">
@@ -475,6 +478,7 @@ if (!$contract || ($client_url && intval($contract['contract_client_id']) !== in
                     <?= $in_force ? 'In force now:' : 'While it is in force,' ?> new tickets get these SLAs, time bills at these rates - the after-hours one for time worked outside business hours - and new invoices are due on these terms. What it leaves empty comes from another contract in force for the client, else the default.
                 </div>
             </div>
+            <?php } ?>
 
             <?php if ($show_hours) {
                 $used_percent = $hours['bought'] > 0 ? max(0, min(100, round($hours['used'] / $hours['bought'] * 100))) : 0;

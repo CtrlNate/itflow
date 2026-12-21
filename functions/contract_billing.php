@@ -53,7 +53,7 @@ function contractBillingReady() {
 
 /*
  * A client's contracts that are, were or will be in force - not drafts, not
- * archived, with a start date - the latest to start first. Kept for the
+ * archived, not a Document (it sets no terms), with a start date - the latest to start first. Kept for the
  * request; $refresh reads them again.
  */
 function contractTermsContracts($client_id, $refresh = false) {
@@ -69,7 +69,7 @@ function contractTermsContracts($client_id, $refresh = false) {
         $sql = mysqli_query($mysqli, "SELECT contract_id, contract_name, contract_status, contract_start_date, contract_end_date, contract_auto_renew,
                 contract_rate_standard, contract_rate_after_hours, contract_net_terms, $parts
             FROM contracts WHERE contract_client_id = $client_id AND contract_status IN ('Active', 'Ended', 'Cancelled') AND contract_archived_at IS NULL
-                AND contract_start_date IS NOT NULL
+                AND contract_start_date IS NOT NULL AND contract_type <> 'document'
             ORDER BY contract_start_date DESC, contract_id DESC");
         while ($row = mysqli_fetch_assoc($sql)) {
             $rows[] = $row;
@@ -189,7 +189,7 @@ function contractUsualTerms(array $row, $date = null) {
  */
 function contractInForceSql($alias = 'contracts', $date = null) {
     $date = escapeSql($date ?: date('Y-m-d'));
-    return "$alias.contract_status IN ('Active', 'Ended', 'Cancelled') AND $alias.contract_archived_at IS NULL AND $alias.contract_start_date IS NOT NULL AND $alias.contract_start_date <= '$date'
+    return "$alias.contract_type <> 'document' AND $alias.contract_status IN ('Active', 'Ended', 'Cancelled') AND $alias.contract_archived_at IS NULL AND $alias.contract_start_date IS NOT NULL AND $alias.contract_start_date <= '$date'
         AND ($alias.contract_end_date IS NULL OR $alias.contract_end_date >= '$date' OR ($alias.contract_status = 'Active' AND $alias.contract_auto_renew = 1))";
 }
 

@@ -23,6 +23,8 @@ const CONTRACT_TYPES = [
     'break_fix' => ['label' => 'Break/fix', 'icon' => 'fa-wrench', 'about' => 'Fixed when something breaks, billed per job'],
     'project' => ['label' => 'Project', 'icon' => 'fa-project-diagram', 'about' => 'One piece of work, with a start and an end'],
     'other' => ['label' => 'Other', 'icon' => 'fa-file-contract', 'about' => ''],
+    // Picked once master agreements are set up (contractTypes(), functions/contract_master.php)
+    'document' => ['label' => 'Document', 'icon' => 'fa-file-signature', 'about' => 'Something to sign with no rates, hours or SLAs - a risk the client accepts, rules of engagement'],
 ];
 
 /** The term lengths offered, in months. Any other number can be typed. */
@@ -446,6 +448,10 @@ function contractFromInput(array $in, $kind = 'contract') {
         ];
     }
 
+    if ($f['type'] === 'document') {
+        $f = contractDocumentFields($f);
+    }
+
     if ($f['name'] === '') {
         return [$f, 'Give it a name.'];
     }
@@ -503,6 +509,9 @@ function contractFromInput(array $in, $kind = 'contract') {
         $master_error = !empty($f['parent_id']) ? contractMasterError($f['parent_id'], $f['client_id'], intval($in['contract_id'] ?? 0)) : '';
         if ($master_error !== '') {
             return [$f, $master_error];
+        }
+        if ($f['type'] === 'document' && ($document_error = contractDocumentError(intval($in['contract_id'] ?? 0))) !== '') {
+            return [$f, $document_error];
         }
     }
     return [$f, ''];
@@ -985,14 +994,14 @@ function contractClientCount($client_id) {
     return intval(mysqli_fetch_row(mysqli_query($mysqli, "SELECT COUNT(*) FROM contracts WHERE contract_client_id = " . intval($client_id) . " AND contract_status = 'Active' AND contract_archived_at IS NULL"))[0]);
 }
 
-/* A client's contracts in force now, soonest ending first - for the overview. */
+/* A client's contracts in force now, soonest ending first - for the overview. Not its documents, which set no terms. */
 function contractClientActive($client_id) {
     global $mysqli;
     $rows = [];
     if (!contractsReady()) {
         return $rows;
     }
-    $sql = mysqli_query($mysqli, "SELECT * FROM contracts WHERE contract_client_id = " . intval($client_id) . " AND contract_status = 'Active' AND contract_archived_at IS NULL
+    $sql = mysqli_query($mysqli, "SELECT * FROM contracts WHERE contract_client_id = " . intval($client_id) . " AND contract_status = 'Active' AND contract_archived_at IS NULL AND contract_type <> 'document'
         ORDER BY contract_end_date IS NULL, contract_end_date ASC");
     while ($row = mysqli_fetch_assoc($sql)) {
         $rows[] = $row;

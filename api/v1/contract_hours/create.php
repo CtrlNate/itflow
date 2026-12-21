@@ -34,7 +34,7 @@ if ($contract) {
     if (!contractHoursReady()) {
         apiFormRefuse('Prepaid hours need the database update - run it from Maintenance > Update first');
     }
-    if (!($contract['contract_status'] === 'Draft' || contractHoursLive($contract))) {
+    if ($contract['contract_type'] === 'document' || !($contract['contract_status'] === 'Draft' || contractHoursLive($contract))) {
         apiFormRefuse('Hours are added to a draft or active contract, or a cancelled one until its last day - renew it first');
     }
     $in = [];

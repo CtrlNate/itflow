@@ -240,8 +240,10 @@ function contractDocumentHtml(array $row, $as_of = null, $old_wording = 0) {
 
     $html = '<div class="itflow-contract-doc">';
     $html .= '<h1 class="itflow-contract-doc-title">' . $e($row['contract_name']) . '</h1>';
-    $html .= '<p class="itflow-contract-doc-between">' . $e(contractTypeLabel($row['contract_type'])) . ' agreement between <strong>' . $e($values['company']) . '</strong> and <strong>' . $e($values['client']) . '</strong>'
-        . ($values['start date'] !== '' ? ', from ' . $e($values['start date']) : '') . '.</p>';
+    // A Document is its words alone - no agreement in a few lines, no response times (functions/contract_master.php)
+    $document_only = $row['contract_type'] === 'document';
+    $html .= '<p class="itflow-contract-doc-between">' . ($document_only ? 'Between' : $e(contractTypeLabel($row['contract_type'])) . ' agreement between') . ' <strong>' . $e($values['company']) . '</strong> and <strong>' . $e($values['client']) . '</strong>'
+        . ($values['start date'] !== '' ? ($document_only ? ', dated ' : ', from ') . $e($values['start date']) : '') . '.</p>';
 
     $html .= '<table class="itflow-contract-doc-parties" width="100%" cellpadding="0" cellspacing="0"><tr>'
         . '<td width="50%"><div class="itflow-contract-doc-label">Provider</div><strong>' . $e($values['company']) . '</strong><br><span class="itflow-contract-doc-muted">' . nl2br($e(implode("\n", $from_lines))) . '</span></td>'
@@ -277,24 +279,26 @@ function contractDocumentHtml(array $row, $as_of = null, $old_wording = 0) {
         'Rates' => implode('; ', $rates),
         'Payment' => $net === '' ? '' : ($net === 'Due on receipt' ? 'Invoices are due on receipt' : 'Invoices are due ' . intval(preg_replace('/\D/', '', $net)) . " days after they are issued ($net)"),
     ];
-    $html .= '<h2 class="itflow-contract-doc-heading">The agreement</h2>';
-    $html .= '<table class="itflow-contract-doc-table itflow-contract-doc-summary" width="100%" cellpadding="5" cellspacing="0"><tbody>';
-    foreach ($summary as $label => $value) {
-        if ($value !== '') {
-            $html .= '<tr><th width="26%" align="left">' . $e($label) . '</th><td width="74%">' . $e($value) . '</td></tr>';
+    if (!$document_only) {
+        $html .= '<h2 class="itflow-contract-doc-heading">The agreement</h2>';
+        $html .= '<table class="itflow-contract-doc-table itflow-contract-doc-summary" width="100%" cellpadding="5" cellspacing="0"><tbody>';
+        foreach ($summary as $label => $value) {
+            if ($value !== '') {
+                $html .= '<tr><th width="26%" align="left">' . $e($label) . '</th><td width="74%">' . $e($value) . '</td></tr>';
+            }
         }
+        $html .= '</tbody></table>';
     }
-    $html .= '</tbody></table>';
 
     // Left out when switched off - a statement of work whose master agreement sets them (functions/contract_master.php)
-    if (!contractMastersReady() || intval($row['contract_show_slas'] ?? 1)) {
+    if (!$document_only && (!contractMastersReady() || intval($row['contract_show_slas'] ?? 1))) {
         $html .= '<h2 class="itflow-contract-doc-heading">Response times</h2>';
         $html .= contractSlaTableHtml($row, $as_of, $old_wording);
     }
 
     $terms = trim((string) $row['contract_details']) !== '' ? contractFillTerms(documentHtmlPurify((string) $row['contract_details']), $row, $as_of, $old_wording) : '';
     if (trim(strip_tags($terms, '<img><table>')) !== '') {
-        $html .= '<h2 class="itflow-contract-doc-heading">Terms</h2>';
+        $html .= $document_only ? '' : '<h2 class="itflow-contract-doc-heading">Terms</h2>';
         $html .= '<div class="itflow-contract-doc-terms">' . $terms . '</div>';
     }
     return $html . '</div>';
