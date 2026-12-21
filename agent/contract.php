@@ -91,6 +91,7 @@ if (!$contract || ($client_url && intval($contract['contract_client_id']) !== in
     // Master agreements - what it sits under, the top first, and the ones under it (functions/contract_master.php)
     $masters = contractMasterChain($contract);
     $master_children = contractMasterChildren($contract_id);
+    $from_quote = contractQuoteOf($contract); // functions/contract_quote.php
 
     // How far through its term it is
     $progress = null;
@@ -135,6 +136,7 @@ if (!$contract || ($client_url && intval($contract['contract_client_id']) !== in
                     <?php if ($masters) { ?><span data-contract-master><i class="fas fa-fw fa-sitemap me-1"></i>Under <?= implode(' &rsaquo; ', array_map(function ($above) use ($client_id) {
                         return '<a href="contract.php?client_id=' . $client_id . '&contract_id=' . intval($above['contract_id']) . '">' . escapeHtml($above['contract_name']) . '</a>';
                     }, $masters)) ?></span><?php } ?>
+                    <?php if ($from_quote) { ?><span data-contract-quote><i class="fas fa-fw fa-comment-dollar me-1"></i>From quote <a href="quote.php?client_id=<?= $client_id ?>&quote_id=<?= intval($from_quote['quote_id']) ?>"><?= escapeHtml(billingNumber('quote', $from_quote)) ?></a></span><?php } ?>
                 </div>
             </div>
             <?php if ($can_edit) { ?>

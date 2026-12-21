@@ -3,8 +3,9 @@
 
 /*
  * Master agreements (MASTER_AGREEMENTS.md) - adds the columns a contract needs
- * to sit under a master agreement, that a template needs to say which one, and
- * that a round of signing needs to go with others.
+ * to sit under a master agreement and to say which quote it was made from, that
+ * a template needs to say which master, and that a round of signing needs to go
+ * with others.
  * Each is added only where information_schema shows it missing, so running it
  * again changes nothing. Kept out of admin/database_updates/: ITFlow's own
  * update numbers stay upstream's. The same columns as plain SQL are in
@@ -37,6 +38,8 @@ $columns = [
         'contract_parent_id' => 'int(11) NOT NULL DEFAULT 0',
         'contract_require_parent_signed' => 'tinyint(1) NOT NULL DEFAULT 0',
         'contract_show_slas' => 'tinyint(1) NOT NULL DEFAULT 1',
+        // The quote it was made from (functions/contract_quote.php)
+        'contract_quote_id' => 'int(11) NOT NULL DEFAULT 0, ADD INDEX `contract_quote_id` (`contract_quote_id`)',
     ],
     'contract_templates' => [
         'contract_template_parent_template_id' => 'int(11) NOT NULL DEFAULT 0',

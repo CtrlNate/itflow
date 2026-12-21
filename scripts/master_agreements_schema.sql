@@ -5,7 +5,9 @@
 ALTER TABLE `contracts`
   ADD COLUMN `contract_parent_id` int(11) NOT NULL DEFAULT 0,
   ADD COLUMN `contract_require_parent_signed` tinyint(1) NOT NULL DEFAULT 0,
-  ADD COLUMN `contract_show_slas` tinyint(1) NOT NULL DEFAULT 1;
+  ADD COLUMN `contract_show_slas` tinyint(1) NOT NULL DEFAULT 1,
+  ADD COLUMN `contract_quote_id` int(11) NOT NULL DEFAULT 0,
+  ADD INDEX `contract_quote_id` (`contract_quote_id`);
 
 ALTER TABLE `contract_templates`
   ADD COLUMN `contract_template_parent_template_id` int(11) NOT NULL DEFAULT 0,

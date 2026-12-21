@@ -52,6 +52,17 @@ if (isset($_POST['add_contract']) || isset($_POST['edit_contract'])) {
         $input['client_id'] = $row['contract_client_id'];
         $input['status'] = $row['contract_status'] === 'Draft' ? 'Draft' : 'Active';
     }
+    // Make SOW - for the quote's client, with its services in the terms (functions/contract_quote.php)
+    $quote = null;
+    if (!$row && !empty($_POST['quote_id'])) {
+        $quote = billingRow('quote', intval($_POST['quote_id']));
+        if (($quote_error = contractQuoteError($quote)) !== '') {
+            flashAlert(escapeHtml($quote_error), 'error');
+            redirect();
+        }
+        $input['client_id'] = $quote['quote_client_id'];
+        $input['details'] = contractQuoteFillTerms($input['details'] ?? '', $quote);
+    }
     [$fields, $error] = contractFromInput($input, 'contract');
     if ($error !== '') {
         flashAlert(escapeHtml($error) . ' The contract was not saved.', 'error');
@@ -79,9 +90,12 @@ if (isset($_POST['add_contract']) || isset($_POST['edit_contract'])) {
         flashAlert("Contract <strong>" . escapeHtml($fields['name']) . "</strong> saved" . ($withdrawn ? " - it was out for signature, so that request was withdrawn. Send it again for the new version." : ''), $withdrawn ? 'warning' : 'success');
     } else {
         $contract_id = contractCreate($fields);
+        if ($quote) {
+            mysqli_query($mysqli, "UPDATE contracts SET contract_quote_id = " . intval($quote['quote_id']) . " WHERE contract_id = $contract_id");
+        }
         contractHoursSync($contract_id);
         logAudit("Contract", "Create", "$session_name added " . strtolower($fields['status']) . " contract " . escapeSql($fields['name']) . " (" . escapeSql(contractTypeLabel($fields['type'])) . ")"
-            . ($fields['start_date'] !== '' ? " from " . escapeSql($fields['start_date']) : '') . ($fields['end_date'] !== '' ? " to " . escapeSql($fields['end_date']) : ''), $client_id, $contract_id);
+            . ($fields['start_date'] !== '' ? " from " . escapeSql($fields['start_date']) : '') . ($fields['end_date'] !== '' ? " to " . escapeSql($fields['end_date']) : '') . ($quote ? ' from quote ' . escapeSql(billingNumber('quote', $quote)) : ''), $client_id, $contract_id);
         flashAlert("Contract <strong>" . escapeHtml($fields['name']) . "</strong> created" . ($fields['status'] === 'Draft' ? ' as a draft' : ''));
         redirect("contract.php?client_id=$client_id&contract_id=$contract_id");
     }

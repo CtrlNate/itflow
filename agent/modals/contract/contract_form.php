@@ -3,8 +3,8 @@
 /*
  * A contract's fields, in tabs - for contract_add.php and contract_edit.php,
  * which set $form_contract (a contractRow(), or null when new), $form_copy (a
- * contract being copied, or null) and $form_client_id (0 to pick the client
- * here). Agreement: the template it starts from, the client, name, type,
+ * contract being copied, or null), $form_client_id (0 to pick the client
+ * here) and, when it starts from a quote, $form_start (contractQuoteStart()). Agreement: the template it starts from, the client, name, type,
  * contact, owner, and its term - start, length, end, renewal and notice.
  * Cover: support hours, hours included each month and when to tell the
  * owner they run low, rates, net terms and an SLA for each priority.
@@ -19,12 +19,12 @@
 
 isset($mysqli) || die("Direct file access is not allowed");
 
-$c = $form_contract ?? $form_copy ?? null;
+$c = $form_contract ?? $form_copy ?? $form_start ?? null;
 $c_new = empty($form_contract);
 $c_client_id = intval($c['contract_client_id'] ?? $form_client_id);
 $c_templates = $c_new ? contractTemplates() : [];
 $c_hints = contractDefaultHints(); // what a field left empty falls back to
-$c_slas = contractSlaChoices($c ? array_map(function ($part) use ($c) { return intval($c["contract_sla_{$part}_id"]); }, CONTRACT_SLA_PRIORITIES) : []);
+$c_slas = contractSlaChoices($c ? array_map(function ($part) use ($c) { return intval($c["contract_sla_{$part}_id"] ?? 0); }, CONTRACT_SLA_PRIORITIES) : []);
 $c_value = function ($key, $default = '') use ($c) {
     return $c !== null && array_key_exists("contract_$key", $c) && $c["contract_$key"] !== null ? $c["contract_$key"] : $default;
 };
@@ -236,7 +236,7 @@ $tab = 'contractTab' . bin2hex(random_bytes(3));
                         <span class="input-group-text"><i class="fas fa-fw fa-info-circle"></i></span>
                         <select class="form-select select2" name="status">
                             <option value="Active">Active - in force from its start date</option>
-                            <option value="Draft">Draft - not in force yet</option>
+                            <option value="Draft"<?= !empty($form_start) ? ' selected' : '' ?>>Draft - not in force yet</option>
                         </select>
                     </div>
                 </div>

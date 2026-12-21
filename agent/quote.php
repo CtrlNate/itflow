@@ -10,7 +10,7 @@
  * its lines edited in place until it is answered. On the right: what it
  * comes to - what is billed once and what each month, quarter or year, its
  * recurring lines kept apart - the ticket it was raised from, what it was
- * invoiced as, files the client sent back with their answer, and its history.
+ * invoiced as, the contracts made from it, files the client sent back with their answer, and its history.
  */
 
 // If client_id is in URI then show client Side Bar and client header
@@ -48,6 +48,7 @@ $money = function ($amount) use ($currency) {
 $items = billingItems('quote', $quote_id);
 $totals = billingTotals('quote', $quote, $items);
 $made = in_array($status, ['Invoiced', 'Accepted'], true) ? quoteMadeFrom($quote_id) : [];
+$sows = contractQuoteContracts($quote_id); // functions/contract_quote.php
 $history = billingHistory('quote', $quote_id);
 $expired = quoteExpired($quote);
 $awaiting = in_array($status, ['Sent', 'Viewed'], true);
@@ -164,6 +165,12 @@ echo agentBannersHtml($client_id);
                         </a>
                     </div>
                 </div>
+            <?php } ?>
+
+            <?php if ($can_edit && contractQuoteError($quote) === '') { ?>
+                <button type="button" class="btn btn-outline-primary ajax-modal" data-modal-size="lg" data-modal-url="modals/contract/contract_add.php?quote_id=<?= $quote_id ?>">
+                    <i class="fas fa-file-contract me-2"></i>Make SOW
+                </button>
             <?php } ?>
 
             <?php if ($can_edit) { ?>
@@ -299,6 +306,23 @@ echo agentBannersHtml($client_id);
                                 <div class="small text-body-secondary"><?= $made_type === 'invoice' ? 'Invoice' : 'Recurring, ' . strtolower(recurringInvoiceFrequencies()[$made_doc['frequency']] ?? 'monthly') . ($made_doc['added'] ? ', lines added' : '') ?> &middot; <?= escapeHtml($made_doc['status']) ?></div>
                             </div>
                             <div class="text-end text-nowrap fw-semibold"><?= escapeHtml(billingMoney($made_doc['amount'], $made_doc['currency'])) ?></div>
+                        </a>
+                    <?php } ?>
+                </div>
+            </div>
+        <?php } ?>
+
+        <?php if ($sows) { ?>
+            <!-- The statement of work made from it -->
+            <div class="card mb-3" data-quote-contracts>
+                <div class="card-header">
+                    <h3 class="card-title mb-0"><i class="fas fa-fw fa-file-contract text-secondary me-2"></i>Contract</h3>
+                </div>
+                <div class="list-group list-group-flush">
+                    <?php foreach ($sows as $sow) { ?>
+                        <a class="list-group-item list-group-item-action d-flex align-items-center gap-2" href="contract.php?client_id=<?= $client_id ?>&contract_id=<?= intval($sow['contract_id']) ?>">
+                            <span class="flex-grow-1 min-w-0 fw-semibold"><?= escapeHtml($sow['contract_name']) ?></span>
+                            <?= contractStateHtml($sow) ?>
                         </a>
                     <?php } ?>
                 </div>

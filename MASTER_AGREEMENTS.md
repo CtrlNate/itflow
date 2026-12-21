@@ -16,6 +16,11 @@ This branch (`feature/master-agreements`) gives ITFlow contracts a parent. A cli
   - `[Master Date]` and `[Parent Date]` read "the day it is signed by both" for a contract in the same package, because there is no date yet.
   - Rates, net terms and SLAs a contract leaves empty come from the ones above it in the package, even while those are drafts.
   - The API's `send.php` sends one contract at a time.
+- **SOW from a quote.** An accepted (or already invoiced) quote has a Make SOW button. It opens New Contract for the quote's client as a draft, under the client's MSA, named after the quote. Any template can be picked.
+  - The quote's services, quantities, prices, discount, taxes and totals go in the terms as a table, split into up front, each month, each quarter and each year. The table goes where the terms say `[Services]` on a line of its own, or at the end when they don't.
+  - The table is a copy. Changing the quote later changes nothing in the contract or its signed document.
+  - The quote's status stays as it is, so Start Billing and Make Invoice still work, before or after.
+  - The quote page links to the contract and the contract page links back. A quote makes one contract at a time: the button comes back when that one is cancelled, archived or deleted.
 - **Response times switch.** "Show response times on the document", on the Cover tab of contracts and templates. When it is off, the document leaves out its Response times section. Tickets still get the contract's SLAs, and `[SLA]` in the terms is still filled in.
 - **API.** The contracts API reads, creates and updates `contract_parent_id`, `contract_require_parent_signed` and `contract_show_slas`, through the same checks as the form.
 - **Delete and cancel.** Deleting a contract leaves the ones directly under it in place, with no parent, and the delete confirmation says so. Upstream still refuses to delete a contract signed by both. The Cancel window lists the active contracts under it and can cancel them too, on the same last day or sooner where one ends sooner. That is off by default. Ending or archiving a contract leaves the ones under it as they are.
@@ -29,7 +34,7 @@ cd scripts
 sudo -u <the owner of the ITFlow files> php master_agreements_schema.php
 ```
 
-Run it again after updating the branch: `contract_signatures.contract_signature_package`, for signing packages, came later than the others. Without it, everything but packages works.
+Run it again after updating the branch. Two columns came later than the others: `contract_signatures.contract_signature_package`, for signing packages, and `contracts.contract_quote_id`, for Make SOW. Without one of them, everything but its own feature works.
 
 The script adds each column only when `information_schema` shows it missing, so you can run it again at any time. `scripts/master_agreements_schema.sql` has the same columns as plain SQL.
 
@@ -44,7 +49,7 @@ Until the script has run, `contractMastersReady()` is false and the feature is d
 
 Most of the work is in new files, which never conflict:
 
-- `functions/contract_master.php`, `functions/contract_package.php`
+- `functions/contract_master.php`, `functions/contract_package.php`, `functions/contract_quote.php`
 - `includes/contract_package.php`, `css/contract_package.css`, `js/contract_package.js`, `js/contract_together.js`
 - `scripts/master_agreements_schema.php`, `scripts/master_agreements_schema.sql`
 - `MASTER_AGREEMENTS.md`
@@ -56,11 +61,12 @@ The hooks into upstream files are small. Watch these most closely, because upstr
 | `functions/contract.php` | `CONTRACT_TYPES` (Document), `contractClientActive()`, `contractFromInput()` (fields and checks), `contractTermsSetSql()`, `contractSetSql()`, `contractFromTemplateAdd()`, `contractUpdate()` (audit), `contractDeleteWarning()` |
 | `functions/contract_signature.php` | `contractPlaceholderValues()` (merges the master values), and in `contractDocumentHtml()` the Response times section and what a Document leaves out. For packages: `contractSignatureSend()`, the request and signed emails, `contractSignatureClientSign()`, the two withdraw functions, `contractSignatureViewed()`, `contractSignatureCheckChanged()`, `contractSignatureOutdated()` and `contractSignatureBlockHtml()` |
 | `functions/contract_billing.php` | `contractTermsContracts()` and `contractInForceSql()` leave out Documents, and `contractUsualTerms()` asks a package's contracts first |
-| `agent/modals/contract/contract_form.php` | Template data, the parent select and hold switch, and the response-times switch |
+| `agent/modals/contract/contract_form.php` | Template data, the parent select and hold switch, the response-times switch, and `$form_start` (what it starts with for a quote) |
+| `agent/modals/contract/contract_add.php`, `agent/quote.php` | Make SOW: `?quote_id=` in the window, and the button and Contract card on the quote |
 | `admin/modals/contract_template/contract_template_form.php` | The parent template select, the hold switch and the response-times switch |
 | `js/contract_form.js` | `pickParent()`, `loadMasters()`, hiding the Cover tab for a Document, and the two switches in the template fill list |
-| `agent/contract.php` | The "Under" link in the header and the "Agreements under it" card |
-| `agent/post/contract.php` | Cancelling the contracts under it in `cancel_contract`, sending a package and the hold check in `send_contract_signature`, countersigning one in `countersign_contract`, release on `delete_contract`, no prepaid hours on a Document |
+| `agent/contract.php` | The "Under" and "From quote" links in the header and the "Agreements under it" card |
+| `agent/post/contract.php` | The quote's table and link in `add_contract`, cancelling the contracts under it in `cancel_contract`, sending a package and the hold check in `send_contract_signature`, countersigning one in `countersign_contract`, release on `delete_contract`, no prepaid hours on a Document |
 | `agent/post/client_onboarding.php` | Hold check before the agreement step sends |
 | `agent/contracts.php`, `agent/modals/contract/contract_send.php`, `agent/modals/contract/contract_cancel.php` | The list icon and type filter, the hold alert, and the contracts under it |
 | `admin/post/contract_template.php` | Copy columns, and the parent template cleared when a template is deleted |
@@ -68,6 +74,6 @@ The hooks into upstream files are small. Watch these most closely, because upstr
 | `agent/modals/contract/contract_countersign.php` | Countersigning a package |
 | `agent/ajax.php` | `get_contract_masters`, for New Contract opened without a client |
 | `api/v1/contracts/` | `contract_map.php`, `update.php` (`contract_id` for the checks), `send.php` (hold), `delete.php` (release), `create.php` (docs) |
-| `functions.php` (two lines), `includes/contract_placeholders.php`, `agent/modals/contract/contract_hours_add.php`, `api/v1/contract_hours/create.php` | One line each |
+| `functions.php` (three lines), `includes/contract_placeholders.php`, `agent/modals/contract/contract_hours_add.php`, `api/v1/contract_hours/create.php` | One line each |
 
 After a rebase, check that the signed-document guarantee still holds: sign a contract on plain upstream, apply the branch and the script, and confirm the contract's signed copy still verifies.
