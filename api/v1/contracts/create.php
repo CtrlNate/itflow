@@ -17,7 +17,7 @@
  *   contract_net_terms, contract_rate_standard, contract_rate_after_hours, contract_support_hours,
  *   contract_sla_low_id, contract_sla_medium_id, contract_sla_high_id, contract_sla_urgent_id,
  *   contract_monthly_hours, contract_hours_alert, contract_unlimited_hours (1 for unlimited support hours)   optional
- *   contract_parent_id (the master agreement it sits under, 0 for none), contract_require_parent_signed (1 to wait for
+ *   contract_parent_id (the contract it sits under, 0 for none), contract_require_parent_signed (1 to wait for
  *   that to be signed before sending), contract_show_slas (0 to leave Response times off the document)   optional, with
  *   master agreements set up (MASTER_AGREEMENTS.md)
  */

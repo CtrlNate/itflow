@@ -270,7 +270,7 @@ if (isset($_POST['client_onboarding_agreement'])) {
 
     $message = "Contract <strong>" . escapeHtml($row['contract_name']) . "</strong> started";
     $tone = 'success';
-    // Waiting for its master agreement to be signed - a draft, sent from the contract once that is
+    // Waiting for what it sits under to be signed - a draft, sent from the contract once that is
     $held = $send ? contractMasterHold($row) : '';
     if ($held !== '') {
         $message .= " as a draft, not sent to sign. " . escapeHtml($held);

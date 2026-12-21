@@ -92,10 +92,9 @@ foreach ($c_templates as $template_id => $template) {
     }
 }
 
-// Master agreements (functions/contract_master.php) - the client's contracts it can sit under, or none when it has some under it
+// Master agreements (functions/contract_master.php) - the client's contracts it can sit under
 $c_masters_on = contractMastersReady();
 $c_parent_id = intval($c_value('parent_id', 0));
-$c_children = $c_masters_on && !$c_new ? contractMasterChildCount(intval($c['contract_id'])) : 0;
 $c_masters = $c_masters_on && $c_client_id ? contractMasterChoices($c_client_id, $c_new ? 0 : intval($c['contract_id']), $c_parent_id) : [];
 $tab = 'contractTab' . bin2hex(random_bytes(3));
 
@@ -158,14 +157,10 @@ $tab = 'contractTab' . bin2hex(random_bytes(3));
                 <input type="hidden" name="client_id" value="<?= $c_client_id ?>" data-contract-client>
             <?php } ?>
 
-            <?php if ($c_masters_on && $c_children) { ?>
-                <input type="hidden" name="parent_id" value="0">
-                <input type="hidden" name="require_parent_signed" value="0">
-                <p class="small text-secondary mb-3"><i class="fas fa-fw fa-sitemap me-1"></i>A master agreement - <?= $c_children ?> agreement<?= $c_children === 1 ? ' sits' : 's sit' ?> under it, so it sits under no other.</p>
-            <?php } elseif ($c_masters_on) { ?>
+            <?php if ($c_masters_on) { ?>
                 <div class="row g-3 mb-3 align-items-end">
                     <div class="col-md-7">
-                        <label class="form-label">Under master agreement</label>
+                        <label class="form-label">Sits under</label>
                         <div class="input-group">
                             <span class="input-group-text"><i class="fas fa-fw fa-sitemap"></i></span>
                             <select class="form-select select2" name="parent_id" data-contract-parent>

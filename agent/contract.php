@@ -16,7 +16,7 @@
  * with it. The work is in functions/contract.php,
  * functions/contract_signature.php, functions/contract_hours.php and
  * functions/contract_billing.php; the handlers are agent/post/contract.php.
- * With master agreements set up, the one it sits under and the agreements
+ * With master agreements set up, what it sits under and the agreements
  * under it (functions/contract_master.php).
  */
 
@@ -86,8 +86,8 @@ if (!$contract || ($client_url && intval($contract['contract_client_id']) !== in
     $money = function ($amount) use ($currency) {
         return escapeHtml(function_exists('billingMoney') ? billingMoney($amount, $currency) : number_format(floatval($amount), 2));
     };
-    // Master agreements - the one it sits under, and the ones under it (functions/contract_master.php)
-    $master = contractMasterOf($contract);
+    // Master agreements - what it sits under, the top first, and the ones under it (functions/contract_master.php)
+    $masters = contractMasterChain($contract);
     $master_children = contractMasterChildren($contract_id);
 
     // How far through its term it is
@@ -130,7 +130,9 @@ if (!$contract || ($client_url && intval($contract['contract_client_id']) !== in
                     <span title="<?= escapeHtml($type['about']) ?>"><i class="fas fa-fw <?= $type['icon'] ?> me-1"></i><?= escapeHtml(contractTypeLabel($contract['contract_type'])) ?></span>
                     <span><i class="fas fa-fw fa-calendar-alt me-1"></i><?= escapeHtml($state['when']) ?></span>
                     <?php if ($contract['contract_template_name']) { ?><span><i class="fas fa-fw fa-clone me-1"></i>From <?= escapeHtml($contract['contract_template_name']) ?></span><?php } ?>
-                    <?php if ($master) { ?><span data-contract-master><i class="fas fa-fw fa-sitemap me-1"></i>Under <a href="contract.php?client_id=<?= $client_id ?>&contract_id=<?= intval($master['contract_id']) ?>"><?= escapeHtml($master['contract_name']) ?></a></span><?php } ?>
+                    <?php if ($masters) { ?><span data-contract-master><i class="fas fa-fw fa-sitemap me-1"></i>Under <?= implode(' &rsaquo; ', array_map(function ($above) use ($client_id) {
+                        return '<a href="contract.php?client_id=' . $client_id . '&contract_id=' . intval($above['contract_id']) . '">' . escapeHtml($above['contract_name']) . '</a>';
+                    }, $masters)) ?></span><?php } ?>
                 </div>
             </div>
             <?php if ($can_edit) { ?>
@@ -315,8 +317,10 @@ if (!$contract || ($client_url && intval($contract['contract_client_id']) !== in
                     <div class="card-header"><h3 class="card-title mb-0"><i class="fas fa-fw fa-sitemap text-secondary me-2"></i>Agreements under it</h3></div>
                     <ul class="list-group list-group-flush">
                         <?php foreach ($master_children as $child) {
-                            $child_type = CONTRACT_TYPES[$child['contract_type']] ?? CONTRACT_TYPES['other']; ?>
-                            <li class="list-group-item">
+                            $child_type = CONTRACT_TYPES[$child['contract_type']] ?? CONTRACT_TYPES['other'];
+                            $child_rounds = $signing ? contractSignatureRounds(intval($child['contract_id'])) : [];
+                            $child_signing = contractSignatureState($child_rounds ? $child_rounds[0] + $child : null); ?>
+                            <li class="list-group-item"<?= $child['depth'] ? ' style="padding-left: ' . (1 + 1.5 * min(4, $child['depth'])) . 'rem;"' : '' ?>>
                                 <div class="d-flex align-items-center gap-2">
                                     <a class="fw-semibold me-auto" href="contract.php?client_id=<?= $client_id ?>&contract_id=<?= intval($child['contract_id']) ?>"><?= escapeHtml($child['contract_name']) ?></a>
                                     <?= contractStateHtml($child) ?>
@@ -324,8 +328,8 @@ if (!$contract || ($client_url && intval($contract['contract_client_id']) !== in
                                 <div class="small text-body-secondary d-flex flex-wrap column-gap-2">
                                     <span><i class="fas fa-fw <?= $child_type['icon'] ?> me-1"></i><?= escapeHtml(contractTypeLabel($child['contract_type'])) ?></span>
                                     <span><?= $child['contract_start_date'] ? escapeHtml(date('M j, Y', strtotime($child['contract_start_date']))) . ($child['contract_end_date'] ? ' to ' . escapeHtml(date('M j, Y', strtotime($child['contract_end_date']))) : '') : 'No start date' ?></span>
-                                    <?php if ($child['signing']) { ?>
-                                        <span title="<?= escapeHtml($child['signing']['when']) ?>"><i class="fas fa-fw <?= $child['signing']['icon'] ?> me-1"></i><?= escapeHtml($child['signing']['label']) ?></span>
+                                    <?php if ($child_signing) { ?>
+                                        <span title="<?= escapeHtml($child_signing['when']) ?>"><i class="fas fa-fw <?= $child_signing['icon'] ?> me-1"></i><?= escapeHtml($child_signing['label']) ?></span>
                                     <?php } elseif ($signing) { ?>
                                         <span>Not sent to sign</span>
                                     <?php } ?>

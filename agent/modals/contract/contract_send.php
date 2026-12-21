@@ -6,7 +6,7 @@
  * read and sign it (guest/guest_view_contract.php); it can be signed in the
  * client portal too. Says what in the document has nothing to fill it in,
  * and what sending again does to a request already out or a copy signed. One
- * waiting for its master agreement to be signed says so, and isn't sent.
+ * waiting for what it sits under to be signed says so, and isn't sent.
  */
 
 require_once '../../../includes/modal_header.php';
@@ -45,7 +45,7 @@ if (!$contract || !contractSignaturesReady() || in_array($contract['contract_sta
     $pending = $rounds && contractSignaturePending($rounds[0]) ? $rounds[0] : null;
     $signed = contractSignatureSigned($rounds);
     $unfilled = contractUnfilled(contractDocumentHtml($contract));
-    // Waiting for its master agreement to be signed (functions/contract_master.php)
+    // Waiting for what it sits under to be signed (functions/contract_master.php)
     $held = contractMasterHold($contract);
     $draft_start = $contract['contract_status'] === 'Draft' ? (!empty($contract['contract_start_date']) ? date('M j, Y', strtotime($contract['contract_start_date'])) : 'the day it is countersigned') : '';
     ?>

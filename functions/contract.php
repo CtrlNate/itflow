@@ -767,7 +767,7 @@ function contractUpdate(array $row, array $f) {
         $master_name = function ($id) {
             return $id ? (string) getFieldById('contracts', $id, 'contract_name') : 'none';
         };
-        $changes[] = 'master agreement from ' . $master_name(intval($row['contract_parent_id'])) . ' to ' . $master_name($f['parent_id']);
+        $changes[] = 'the contract it sits under from ' . $master_name(intval($row['contract_parent_id'])) . ' to ' . $master_name($f['parent_id']);
     }
     if (intval($row['contract_owner_id']) !== $f['owner_id']) {
         $changes[] = 'owner changed';
@@ -935,7 +935,7 @@ function contractDeleteWarning(array $row) {
     $children = contractMasterChildCount(intval($row['contract_id'] ?? 0));
     return 'It goes for good, with any prepaid hours and signing requests on it.'
         . (($row['contract_status'] ?? '') === 'Active' ? ' Cancel it instead to keep a record of it.' : '')
-        . ($children ? " The $children agreement" . ($children === 1 ? '' : 's') . " under it stay" . ($children === 1 ? 's' : '') . ", under no master agreement." : '');
+        . ($children ? " The $children agreement" . ($children === 1 ? '' : 's') . " under it stay" . ($children === 1 ? 's' : '') . ", under nothing." : '');
 }
 
 /* Of these contracts (rows with contract_id and contract_status), the ones that can't be deleted - id => why. */

@@ -2,9 +2,10 @@
 
 /*
  * Master agreements - a contract can sit under another of the same client's
- * contracts, its master agreement (an MSA, with each statement of work under
- * it). One level only: a master agreement sits under nothing, and a contract
- * under one has nothing under it.
+ * contracts: a statement of work under its master agreement (MSA), an add-on
+ * under the statement of work, as deep as it goes, never in a circle. The
+ * one directly above is its parent; the one at the top, under nothing, is
+ * its master agreement.
  *
  * The columns come from scripts/master_agreements_schema.php, not from
  * ITFlow's own database updates. Until it has run, contractMastersReady() is
@@ -27,10 +28,10 @@ function contractMastersReady() {
 
 /*
  * The contracts $client_id's contract $contract_id can sit under - not
- * archived, not cancelled, under nothing themselves, and not $contract_id -
- * plus $keep (its master agreement now) whatever it has become. id => row
- * (id, name, template id, status, start date), Active first, then Draft, the
- * latest start first: the order contractMasterFromTemplate() picks in.
+ * archived, not cancelled, not $contract_id nor under it - plus $keep (what
+ * it sits under now) whatever that has become. id => row (id, name, template
+ * id, status, start date, the name of what it sits under), Active first, then
+ * Draft, the latest start first: the order contractMasterFromTemplate() picks in.
  */
 function contractMasterChoices($client_id, $contract_id = 0, $keep = 0) {
     global $mysqli;
@@ -38,10 +39,12 @@ function contractMasterChoices($client_id, $contract_id = 0, $keep = 0) {
     if (!contractMastersReady() || intval($client_id) <= 0) {
         return $choices;
     }
-    $sql = mysqli_query($mysqli, "SELECT contract_id, contract_name, contract_template_id, contract_status, contract_start_date FROM contracts
-        WHERE contract_client_id = " . intval($client_id) . " AND contract_id <> " . intval($contract_id) . "
-            AND ((contract_archived_at IS NULL AND contract_status <> 'Cancelled' AND contract_parent_id = 0) OR contract_id = " . intval($keep) . ")
-        ORDER BY contract_status = 'Active' DESC, contract_status = 'Draft' DESC, contract_start_date DESC, contract_id DESC");
+    $not = implode(',', array_merge([intval($contract_id)], array_keys(contractMasterChildren($contract_id))));
+    $sql = mysqli_query($mysqli, "SELECT c.contract_id, c.contract_name, c.contract_template_id, c.contract_status, c.contract_start_date, p.contract_name AS parent_name
+        FROM contracts c LEFT JOIN contracts p ON p.contract_id = c.contract_parent_id
+        WHERE c.contract_client_id = " . intval($client_id) . " AND c.contract_id NOT IN ($not)
+            AND ((c.contract_archived_at IS NULL AND c.contract_status <> 'Cancelled') OR c.contract_id = " . intval($keep) . ")
+        ORDER BY c.contract_status = 'Active' DESC, c.contract_status = 'Draft' DESC, c.contract_start_date DESC, c.contract_id DESC");
     while ($row = mysqli_fetch_assoc($sql)) {
         $choices[intval($row['contract_id'])] = $row;
     }
@@ -49,9 +52,9 @@ function contractMasterChoices($client_id, $contract_id = 0, $keep = 0) {
 }
 
 /*
- * The master agreement a contract from a template sits under: the client's
- * latest contract from $parent_template_id that isn't cancelled or archived -
- * Active before Draft, then the latest start. Its id, or 0.
+ * The contract one from a template sits under: the client's latest contract
+ * from $parent_template_id that isn't cancelled or archived - Active before
+ * Draft, then the latest start. Its id, or 0.
  */
 function contractMasterFromTemplate($client_id, $parent_template_id) {
     if (intval($parent_template_id) <= 0) {
@@ -66,8 +69,8 @@ function contractMasterFromTemplate($client_id, $parent_template_id) {
 }
 
 /*
- * Why $parent_id can't be the master agreement of $client_id's contract
- * $contract_id (0 when new) - '' when it can. For contractFromInput().
+ * Why $client_id's contract $contract_id (0 when new) can't sit under
+ * $parent_id - '' when it can. For contractFromInput().
  */
 function contractMasterError($parent_id, $client_id, $contract_id = 0) {
     global $mysqli;
@@ -76,26 +79,23 @@ function contractMasterError($parent_id, $client_id, $contract_id = 0) {
     if ($parent_id <= 0) {
         return '';
     }
-    $parent = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT contract_client_id, contract_parent_id FROM contracts WHERE contract_id = $parent_id"));
+    $parent = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT contract_client_id FROM contracts WHERE contract_id = $parent_id"));
     if (!$parent) {
-        return 'Pick a master agreement from the list.';
+        return 'Pick a contract for it to sit under from the list.';
     }
     if (intval($parent['contract_client_id']) !== intval($client_id)) {
-        return 'A master agreement is one of the same client\'s contracts.';
+        return 'A contract sits under one of the same client\'s contracts.';
     }
     if ($parent_id === $contract_id) {
         return 'A contract can\'t sit under itself.';
     }
-    if (intval($parent['contract_parent_id']) > 0) {
-        return 'That contract sits under a master agreement itself - pick that one.';
-    }
-    if ($contract_id > 0 && contractMasterChildCount($contract_id)) {
-        return 'It has agreements under it, so it can\'t sit under another.';
+    if ($contract_id > 0 && isset(contractMasterChildren($contract_id)[$parent_id])) {
+        return 'That contract sits under this one, so this one can\'t sit under it.';
     }
     return '';
 }
 
-/** How many contracts sit under $contract_id. */
+/** How many contracts sit directly under $contract_id. */
 function contractMasterChildCount($contract_id) {
     global $mysqli;
     if (!contractMastersReady()) {
@@ -104,31 +104,68 @@ function contractMasterChildCount($contract_id) {
     return intval(mysqli_fetch_row(mysqli_query($mysqli, "SELECT COUNT(*) FROM contracts WHERE contract_parent_id = " . intval($contract_id)))[0] ?? 0);
 }
 
-/* The contracts under $contract_id, the latest start first - each with its latest signing round's state ('signing', or null). */
-function contractMasterChildren($contract_id) {
+/*
+ * Every contract under $contract_id - each followed by the ones under it,
+ * 'depth' 0 for those directly under, the latest start first - id => row.
+ */
+function contractMasterChildren($contract_id, $depth = 0, array $above = []) {
     global $mysqli;
     $rows = [];
-    if (!contractMastersReady()) {
+    $contract_id = intval($contract_id);
+    if (!contractMastersReady() || $contract_id <= 0) {
         return $rows;
     }
+    $above[] = $contract_id;
     $sql = mysqli_query($mysqli, "SELECT contracts.*, client_archived_at FROM contracts LEFT JOIN clients ON contract_client_id = client_id
-        WHERE contract_parent_id = " . intval($contract_id) . " ORDER BY contract_start_date DESC, contract_id DESC");
+        WHERE contract_parent_id = $contract_id AND contract_id NOT IN (" . implode(',', $above) . ") ORDER BY contract_start_date DESC, contract_id DESC");
     while ($row = mysqli_fetch_assoc($sql)) {
-        $rounds = contractSignatureRounds(intval($row['contract_id']));
-        $row['signing'] = $rounds ? contractSignatureState($rounds[0]) : null;
-        $rows[] = $row;
+        $id = intval($row['contract_id']);
+        $rows[$id] = $row + ['depth' => $depth];
+        $rows += contractMasterChildren($id, $depth + 1, $above);
     }
     return $rows;
 }
 
-/* The master agreement $row sits under - id and name - or null. */
-function contractMasterOf(array $row) {
+/*
+ * What $row sits under, the top first - its master agreement - and the one
+ * directly above it last. Rows of id, name, start date and parent id; [] when
+ * it sits under nothing.
+ */
+function contractMasterChain(array $row) {
     global $mysqli;
-    $parent_id = intval($row['contract_parent_id'] ?? 0);
-    if (!contractMastersReady() || $parent_id <= 0) {
-        return null;
+    $chain = [];
+    $parent_id = contractMastersReady() ? intval($row['contract_parent_id'] ?? 0) : 0;
+    while ($parent_id > 0 && !isset($chain[$parent_id])) {
+        $parent = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT contract_id, contract_name, contract_start_date, contract_parent_id FROM contracts WHERE contract_id = $parent_id"));
+        if (!$parent) {
+            break;
+        }
+        $chain[$parent_id] = $parent;
+        $parent_id = intval($parent['contract_parent_id']);
     }
-    return mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT contract_id, contract_name, contract_status, contract_client_id FROM contracts WHERE contract_id = $parent_id")) ?: null;
+    return array_reverse(array_values($chain));
+}
+
+/*
+ * Cancel the active contracts under $row with it - the same last day, but not
+ * before one starts nor after it ends anyway - as cancel_contract does each.
+ * How many. $by is a name, raw.
+ */
+function contractMasterCancelChildren(array $row, $last_day, $reason, $by) {
+    $cancelled = 0;
+    foreach (contractMasterChildren($row['contract_id']) as $id => $child) {
+        if ($child['contract_status'] !== 'Active') {
+            continue;
+        }
+        $child_last = max((string) $child['contract_start_date'], min($child['contract_end_date'] ?: $last_day, $last_day));
+        contractCancel($child, $child_last, $reason);
+        contractRecurringFollow($id, $by);
+        $withdrawn = contractSignatureWithdrawStale(0, $id);
+        logAudit("Contract", "Edit", escapeSql("$by cancelled contract {$child['contract_name']} with {$row['contract_name']}, which it is under, last day $child_last" . ($reason !== '' ? " - $reason" : '')
+            . ($withdrawn ? ' - its signing request was withdrawn' : '')), intval($child['contract_client_id']), $id);
+        $cancelled++;
+    }
+    return $cancelled;
 }
 
 /* Before $contract_id is deleted: what sits under it sits under nothing, as deleting a template does for contract_template_id. How many. */
@@ -141,20 +178,26 @@ function contractMasterRelease($contract_id) {
     return max(0, mysqli_affected_rows($mysqli));
 }
 
-/* A master agreement as its pick lists describe it - "Active · from Dec 1, 2026". */
+/* A contract to sit under as its pick lists describe it - "Active · from Dec 1, 2026 · under Master Services Agreement". */
 function contractMasterDescription(array $row) {
-    return implode(' · ', array_filter([(string) $row['contract_status'], !empty($row['contract_start_date']) ? 'from ' . date('M j, Y', strtotime($row['contract_start_date'])) : '']));
+    return implode(' · ', array_filter([(string) $row['contract_status'], !empty($row['contract_start_date']) ? 'from ' . date('M j, Y', strtotime($row['contract_start_date'])) : '',
+        !empty($row['parent_name']) ? "under {$row['parent_name']}" : '']));
 }
 
 /*
- * The placeholders a contract under a master agreement can use - what each
- * becomes. Listed under the terms editor beside CONTRACT_PLACEHOLDERS once
- * master agreements are set up (includes/contract_placeholders.php).
+ * The placeholders a contract under another can use - what each becomes.
+ * Master is the top of what it sits under, Parent the one directly above - the
+ * same one, for a statement of work directly under its master agreement.
+ * Listed under the terms editor beside CONTRACT_PLACEHOLDERS once master
+ * agreements are set up (includes/contract_placeholders.php).
  */
 const CONTRACT_MASTER_PLACEHOLDERS = [
-    'Master Contract' => "the master agreement's name",
+    'Master Contract' => "the master agreement's name - the one at the top",
     'Master Date' => 'the day the master agreement was signed by both - left as written until it is',
     'Master Start Date' => 'the day the master agreement starts',
+    'Parent Contract' => 'the name of the contract directly above it',
+    'Parent Date' => 'the day the contract directly above it was signed by both - left as written until it is',
+    'Parent Start Date' => 'the day the contract directly above it starts',
 ];
 
 /*
@@ -168,36 +211,43 @@ function contractMasterSignedAt($contract_id) {
 
 /*
  * What CONTRACT_MASTER_PLACEHOLDERS become for $row - lowercase name => value,
- * for contractPlaceholderValues(). Empty with no master agreement (nothing is
- * filled in), and [] until master agreements are set up.
+ * for contractPlaceholderValues(). Empty when it sits under nothing (nothing
+ * is filled in), and [] until master agreements are set up.
  */
 function contractMasterPlaceholderValues(array $row) {
     if (!contractMastersReady()) {
         return [];
     }
-    $master = contractMasterOf($row);
-    $master_start = $master ? (string) getFieldById('contracts', $master['contract_id'], 'contract_start_date') : '';
-    $signed = $master ? contractMasterSignedAt($master['contract_id']) : '';
+    $chain = contractMasterChain($row);
     // As [Start Date] has its days
-    return [
-        'master contract' => $master ? (string) $master['contract_name'] : '',
-        'master date' => $signed !== '' ? date('M j, Y', strtotime($signed)) : '',
-        'master start date' => $master_start !== '' ? date('M j, Y', strtotime($master_start)) : '',
-    ];
+    $day = function ($date) {
+        return $date ? date('M j, Y', strtotime($date)) : '';
+    };
+    $values = [];
+    foreach (['master' => $chain[0] ?? null, 'parent' => $chain ? end($chain) : null] as $which => $above) {
+        $values += [
+            "$which contract" => (string) ($above['contract_name'] ?? ''),
+            "$which date" => $day($above ? contractMasterSignedAt($above['contract_id']) : ''),
+            "$which start date" => $day($above['contract_start_date'] ?? ''),
+        ];
+    }
+    return $values;
 }
 
 /*
- * Why $row can't be sent to sign yet - its master agreement isn't signed by
- * both, and it is set to wait for that (contract_require_parent_signed) - or
- * '' when it can. Raw text. Send to Sign, its handler and the API check it.
+ * Why $row can't be sent to sign yet - the contract directly above it isn't
+ * signed by both, and it is set to wait for that
+ * (contract_require_parent_signed) - or '' when it can. Raw text. Send to
+ * Sign, its handler and the API check it.
  */
 function contractMasterHold(array $row) {
     if (!contractMastersReady() || !intval($row['contract_require_parent_signed'] ?? 0)) {
         return '';
     }
-    $master = contractMasterOf($row);
-    if (!$master || contractMasterSignedAt($master['contract_id']) !== '') {
+    $chain = contractMasterChain($row);
+    $parent = $chain ? end($chain) : null;
+    if (!$parent || contractMasterSignedAt($parent['contract_id']) !== '') {
         return '';
     }
-    return "It waits for its master agreement, {$master['contract_name']}, to be signed by both.";
+    return "It waits for {$parent['contract_name']}, which it sits under, to be signed by both.";
 }

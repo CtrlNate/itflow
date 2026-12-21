@@ -2,8 +2,8 @@
 
 /*
  * Cancel a contract - its last day (it stays in force until then, and won't
- * renew) and why. It is kept, under Ended. The agreements under it that stay
- * active are listed - cancelling it leaves them as they are.
+ * renew) and why. It is kept, under Ended. The active agreements under it
+ * are listed - cancelled with it when switched on, else left as they are.
  */
 
 require_once '../../../includes/modal_header.php';
@@ -47,16 +47,20 @@ if (!$contract || $contract['contract_status'] !== 'Active') {
                 <input type="date" class="form-control" name="last_day" value="<?= escapeHtml($last_day) ?>" required>
             </div>
         </div>
-        <?php // Master agreements - what sits under it carries on as it is
-        $staying = array_filter(contractMasterChildren(intval($contract['contract_id'])), function ($child) { return $child['contract_status'] === 'Active'; });
-        if ($staying) { ?>
-            <div class="alert alert-info small py-2" data-contract-children-stay>
-                <i class="fas fa-fw fa-sitemap me-1"></i>The agreements under it stay active - cancel them on their own if they end too:
-                <ul class="mb-0 ps-3">
-                    <?php foreach ($staying as $child) { ?>
+        <?php // Master agreements - what is active under it is cancelled with it, or carries on as it is
+        $under = array_filter(contractMasterChildren(intval($contract['contract_id'])), function ($child) { return $child['contract_status'] === 'Active'; });
+        if ($under) { ?>
+            <div class="mb-3" data-contract-children-cancel>
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" role="switch" name="cancel_children" value="1" id="cancelChildren<?= intval($contract['contract_id']) ?>">
+                    <label class="form-check-label" for="cancelChildren<?= intval($contract['contract_id']) ?>">Cancel the agreements under it too</label>
+                </div>
+                <ul class="small text-secondary mb-1 mt-1">
+                    <?php foreach ($under as $child) { ?>
                         <li><?= escapeHtml($child['contract_name']) ?><?= $child['contract_end_date'] ? ' - until ' . escapeHtml(date('M j, Y', strtotime($child['contract_end_date']))) : '' ?></li>
                     <?php } ?>
                 </ul>
+                <div class="form-text">On the same last day, or sooner where one ends sooner. Off, they stay active.</div>
             </div>
         <?php } ?>
         <div class="mb-1">

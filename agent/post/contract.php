@@ -161,7 +161,9 @@ if (isset($_POST['cancel_contract'])) {
     if ($withdrawn) {
         logAudit("Contract", "Withdraw", "The signing request for contract " . escapeSql($row['contract_name']) . " was withdrawn - the contract was cancelled", $client_id, intval($row['contract_id']));
     }
-    flashAlert("Contract <strong>" . escapeHtml($row['contract_name']) . "</strong> cancelled" . ($last_day >= date('Y-m-d') ? " - in force until " . date('M j, Y', strtotime($last_day)) : '')
+    // The active agreements under it too, when asked (functions/contract_master.php)
+    $under = !empty($_POST['cancel_children']) ? contractMasterCancelChildren($row, $last_day, $reason, stripslashes($session_name)) : 0;
+    flashAlert("Contract <strong>" . escapeHtml($row['contract_name']) . "</strong> cancelled" . ($under ? ", with the $under agreement" . ($under === 1 ? '' : 's') . " under it" : '') . ($last_day >= date('Y-m-d') ? " - in force until " . date('M j, Y', strtotime($last_day)) : '')
         . ($recurring_state === 'stopped' ? ' - its recurring invoice is paused' : '') . ($withdrawn ? ' - its signing request was withdrawn' : ''), 'error');
 
     redirect();
@@ -180,11 +182,11 @@ if (isset($_GET['delete_contract'])) {
         flashAlert("Contract <strong>" . escapeHtml($row['contract_name']) . "</strong> wasn't deleted. " . escapeHtml($blocker), 'error');
         redirect();
     }
-    // What sat under it stays, under no master agreement
+    // What sat under it stays, under nothing
     $released = contractMasterRelease(intval($row['contract_id']));
     mysqli_query($mysqli, "DELETE FROM contracts WHERE contract_id = " . intval($row['contract_id']));
     logAudit("Contract", "Delete", "$session_name deleted contract " . escapeSql($row['contract_name']), $client_id, intval($row['contract_id']));
-    flashAlert("Contract <strong>" . escapeHtml($row['contract_name']) . "</strong> deleted" . ($released ? " - the $released agreement" . ($released === 1 ? '' : 's') . " under it stay" . ($released === 1 ? 's' : '') . ", under no master agreement" : ''), 'error');
+    flashAlert("Contract <strong>" . escapeHtml($row['contract_name']) . "</strong> deleted" . ($released ? " - the $released agreement" . ($released === 1 ? '' : 's') . " under it stay" . ($released === 1 ? 's' : '') . ", under nothing" : ''), 'error');
 
     redirect("contracts.php?client_id=$client_id");
 
