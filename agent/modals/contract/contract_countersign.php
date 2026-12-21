@@ -27,12 +27,15 @@ if (!$round || $state['key'] !== 'countersign') {
     $title = mysqli_fetch_row(mysqli_query($mysqli, "SELECT contract_signature_agent_title FROM contract_signatures
         WHERE contract_signature_agent_user_id = " . intval($session_user_id) . " AND contract_signature_agent_title IS NOT NULL ORDER BY contract_signature_id DESC LIMIT 1"))[0] ?? '';
     $company = billingCompany();
+    // Signed together with others - countersigned together (functions/contract_package.php)
+    $package_rounds = contractPackageRounds($round);
+    $together = count($package_rounds) > 1;
     $signature_pad = ['id' => 'countersign' . intval($round['contract_signature_id']), 'name' => $me, 'title' => $title,
         'agree' => 'I agree to sign this electronically for ' . ($company['company_name'] ?? 'us')];
     ?>
 
 <div class="modal-header bg-dark">
-    <h5 class="modal-title"><i class="fas fa-fw fa-pen-nib me-2"></i>Countersign <span class="fw-normal text-white-50 ms-1"><?= escapeHtml($round['contract_name']) ?></span></h5>
+    <h5 class="modal-title"><i class="fas fa-fw fa-pen-nib me-2"></i>Countersign <span class="fw-normal text-white-50 ms-1"><?= escapeHtml(contractPackageName($round)) ?></span></h5>
     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
 </div>
 <form action="post.php" method="post" autocomplete="off">
@@ -42,18 +45,25 @@ if (!$round || $state['key'] !== 'countersign') {
         <div class="d-flex align-items-center gap-3 mb-3">
             <span class="itflow-asset-icon bg-success-subtle text-success-emphasis" aria-hidden="true"><i class="fas fa-signature"></i></span>
             <div>
-                <div class="fw-semibold"><?= escapeHtml($round['contract_signature_client_name']) ?> signed it for <?= escapeHtml($round['client_name']) ?></div>
+                <div class="fw-semibold"><?= escapeHtml($round['contract_signature_client_name']) ?> signed <?= $together ? 'them' : 'it' ?> for <?= escapeHtml($round['client_name']) ?></div>
                 <div class="small text-body-secondary"><?= escapeHtml(implode(' · ', array_filter([(string) $round['contract_signature_client_title'], date('M j, Y g:i A', strtotime($round['contract_signature_client_signed_at']))]))) ?></div>
             </div>
         </div>
+        <?php if ($together) { ?>
+            <ul class="small mb-3" data-contract-together>
+                <?php foreach ($package_rounds as $one) { ?>
+                    <li><a href="contract_document.php?client_id=<?= $client_id ?>&contract_id=<?= intval($one['contract_id']) ?>&round=<?= intval($one['contract_signature_id']) ?>" target="_blank" rel="noopener"><?= escapeHtml($one['contract_name']) ?></a></li>
+                <?php } ?>
+            </ul>
+        <?php } ?>
         <?php require $_SERVER['DOCUMENT_ROOT'] . '/includes/contract_signature_pad.php'; ?>
         <small class="text-secondary d-block mt-3">
-            <?= escapeHtml($round['contract_signature_sent_to_name']) ?> gets the PDF signed by both<?= $round['contract_status'] === 'Draft' ? ', and the contract becomes active from ' . escapeHtml(!empty($round['contract_start_date']) ? date('M j, Y', strtotime($round['contract_start_date'])) : 'today') : '' ?>.
+            <?= escapeHtml($round['contract_signature_sent_to_name']) ?> gets <?= $together ? 'a PDF of each' : 'the PDF' ?> signed by both<?= $together ? ', and the drafts become active' : '' ?><?= !$together && $round['contract_status'] === 'Draft' ? ', and the contract becomes active from ' . escapeHtml(!empty($round['contract_start_date']) ? date('M j, Y', strtotime($round['contract_start_date'])) : 'today') : '' ?>.
         </small>
     </div>
     <div class="modal-footer">
         <a class="btn btn-link me-auto" href="contract_document.php?client_id=<?= $client_id ?>&contract_id=<?= intval($round['contract_id']) ?>&round=<?= intval($round['contract_signature_id']) ?>" target="_blank" rel="noopener"><i class="fas fa-eye me-2"></i>Read What They Signed</a>
-        <button type="submit" name="countersign_contract" class="btn btn-success fw-bold"><i class="fas fa-pen-nib me-2"></i>Countersign</button>
+        <button type="submit" name="countersign_contract" class="btn btn-success fw-bold"><i class="fas fa-pen-nib me-2"></i>Countersign<?= $together ? ' All ' . count($package_rounds) : '' ?></button>
         <button type="button" class="btn btn-light" data-bs-dismiss="modal"><i class="fas fa-times me-2"></i>Cancel</button>
     </div>
 </form>

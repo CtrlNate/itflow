@@ -174,6 +174,11 @@ function contractMasterRelease($contract_id) {
     if (!contractMastersReady()) {
         return 0;
     }
+    // What it was sent to sign with goes no further without it (functions/contract_package.php)
+    $pending = contractSignaturePendingFor($contract_id);
+    if ($pending && !empty($pending['contract_signature_package'])) {
+        contractSignatureWithdraw($pending, 'An agreement it was sent with was deleted');
+    }
     mysqli_query($mysqli, "UPDATE contracts SET contract_parent_id = 0 WHERE contract_parent_id = " . intval($contract_id));
     return max(0, mysqli_affected_rows($mysqli));
 }
@@ -227,7 +232,9 @@ function contractMasterPlaceholderValues(array $row) {
     foreach (['master' => $chain[0] ?? null, 'parent' => $chain ? end($chain) : null] as $which => $above) {
         $values += [
             "$which contract" => (string) ($above['contract_name'] ?? ''),
-            "$which date" => $day($above ? contractMasterSignedAt($above['contract_id']) : ''),
+            // One sent to sign together with it has no date yet (functions/contract_package.php)
+            "$which date" => $above && in_array(intval($above['contract_id']), $row['contract_package_ids'] ?? [], true) ? CONTRACT_PACKAGE_DATE
+                : $day($above ? contractMasterSignedAt($above['contract_id']) : ''),
             "$which start date" => $day($above['contract_start_date'] ?? ''),
         ];
     }

@@ -67,6 +67,27 @@ if ($round && !portalViewingAs()) {
     contractSignatureViewed($round, $contact_name);
 }
 
+// Waiting for their signature together with others - all of them on one page (functions/contract_package.php)
+$package_rounds = $round && $state['key'] === 'waiting' ? contractPackageRounds($round) : [];
+if (count($package_rounds) > 1) {
+    $contract_package = [
+        'rounds' => $package_rounds, 'action' => 'post.php', 'submit' => 'portal_sign_contract_package',
+        'fields' => ['csrf_token' => $_SESSION['csrf_token'], 'contract_signature_id' => intval($round['contract_signature_id'])],
+        'signer' => ['name' => $contact_name, 'title' => (string) ($contact['contact_title'] ?? '')],
+        'pdf_url' => function ($one) {
+            return 'pdf.php?contract=' . intval($one['contract_id']);
+        },
+        'image_url' => function ($one, $side) {
+            return 'contract.php?id=' . intval($one['contract_id']) . '&round=' . intval($one['contract_signature_id']) . '&signature=' . $side;
+        },
+    ]; ?>
+    <a class="itflow-portal-back d-print-none" href="contracts.php"><i class="fas fa-chevron-left"></i>Contracts</a>
+    <?php
+    require $_SERVER['DOCUMENT_ROOT'] . '/includes/contract_package.php';
+    require_once "includes/footer.php";
+    exit;
+}
+
 $contract_paper = [
     'row' => $contract,
     'round' => $round,

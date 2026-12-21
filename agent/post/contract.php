@@ -238,8 +238,17 @@ if (isset($_POST['send_contract_signature'])) {
     }
     $note = mb_substr(trim((string) ($_POST['note'] ?? '')), 0, 2000);
 
-    [$round_id, $queued] = contractSignatureSend($row, $to_name, $to_email, $contact_id, $note, $session_user_id);
-    logAudit("Contract", "Send", "$session_name sent contract " . escapeSql($row['contract_name']) . " for signature to " . escapeSql("$to_name <$to_email>"), $client_id, $contract_id);
+    // With the agreements under it ticked to go with it (functions/contract_package.php)
+    [$rows, $error] = contractPackagePick($row, (array) ($_POST['together'] ?? []));
+    if ($error !== '') {
+        flashAlert(escapeHtml($error) . ' Nothing was sent.', 'error');
+        redirect();
+    }
+    [$round_id, $queued] = contractPackageSend($rows, $to_name, $to_email, $contact_id, $note, $session_user_id);
+    foreach ($rows as $sent) {
+        logAudit("Contract", "Send", "$session_name sent contract " . escapeSql($sent['contract_name']) . " for signature to " . escapeSql("$to_name <$to_email>"), $client_id, intval($sent['contract_id']));
+    }
+    $row['contract_name'] = contractPackageName(contractSignatureRow($round_id));
     if ($queued) {
         flashAlert("Contract <strong>" . escapeHtml($row['contract_name']) . "</strong> sent to <strong>" . escapeHtml($to_name) . "</strong> to sign");
     } else {
@@ -302,17 +311,22 @@ if (isset($_POST['countersign_contract'])) {
         flashAlert(escapeHtml($error) . ' It was not countersigned.', 'error');
         redirect();
     }
-    $was_draft = $round['contract_status'] === 'Draft';
-    if (!contractSignatureAgentSign($round, $f, $session_user_id)) {
+    // Every one it was sent with too (functions/contract_package.php)
+    $package_name = contractPackageName($round);
+    $signed_rounds = contractPackageAgentSign($round, $f, $session_user_id);
+    if (!$signed_rounds) {
         flashAlert("That contract isn't waiting for a countersignature", 'error');
         redirect();
     }
-    if ($was_draft) {
-        contractHoursSync(intval($round['contract_id']));
-        contractRecurringFollow(intval($round['contract_id']), stripslashes($session_name));
+    foreach ($signed_rounds as $round) {
+        $was_draft = $round['contract_status'] === 'Draft';
+        if ($was_draft) {
+            contractHoursSync(intval($round['contract_id']));
+            contractRecurringFollow(intval($round['contract_id']), stripslashes($session_name));
+        }
+        logAudit("Contract", "Sign", "$session_name countersigned contract " . escapeSql($round['contract_name']) . " as " . escapeSql($f['name']) . ($was_draft ? ", which is now active" : ''), $client_id, intval($round['contract_id']));
     }
-    logAudit("Contract", "Sign", "$session_name countersigned contract " . escapeSql($round['contract_name']) . " as " . escapeSql($f['name']) . ($was_draft ? ", which is now active" : ''), $client_id, intval($round['contract_id']));
-    flashAlert("Contract <strong>" . escapeHtml($round['contract_name']) . "</strong> is signed by both" . ($was_draft ? " and active" : '') . " - a copy went to " . escapeHtml($round['contract_signature_sent_to_name']));
+    flashAlert("Contract <strong>" . escapeHtml($package_name) . "</strong> " . (count($signed_rounds) > 1 ? 'are' : 'is') . " signed by both" . ($was_draft ? " and active" : '') . " - a copy went to " . escapeHtml($round['contract_signature_sent_to_name']));
 
     redirect();
 

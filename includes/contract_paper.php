@@ -12,6 +12,8 @@
  *              contractDocumentHtml() - made safe already
  *   image_url  a function giving a signature picture its address, when the
  *              page can't show data: pictures (the client portal)
+ *   slot       HTML for the client's side of the signatures while it waits
+ *              for theirs (includes/contract_package.php)
  *
  * The paper's head - the logo, who it is from, and where it stands - is
  * drawn here; the document is the contract itself.
@@ -67,6 +69,6 @@ if (!$contract_paper_dates) {
 
     <?= $contract_paper['document'] ?>
 
-    <?= contractSignatureBlockHtml($contract_paper_row, $contract_paper_round, $contract_paper['image_url'] ?? null) ?>
+    <?= contractSignatureBlockHtml($contract_paper_row, $contract_paper_round, $contract_paper['image_url'] ?? null, $contract_paper['slot'] ?? '') ?>
 
 </div>

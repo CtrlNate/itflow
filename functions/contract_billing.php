@@ -154,8 +154,9 @@ function contractUsualTerms(array $row, $date = null) {
     }
     $live = contractSlaChoices();
     $found = [];
-    foreach (contractTermsContracts($client_id) as $other) {
-        if (intval($other['contract_id']) === intval($row['contract_id'] ?? 0) || !contractInForceOn($other, $date)) {
+    // Sent to sign with the ones above it, it takes from those first (functions/contract_package.php)
+    foreach (contractPackageTermsContracts($row, contractTermsContracts($client_id)) as $other) {
+        if (intval($other['contract_id']) === intval($row['contract_id'] ?? 0) || (empty($other['in_package']) && !contractInForceOn($other, $date))) {
             continue;
         }
         $name = (string) $other['contract_name'];

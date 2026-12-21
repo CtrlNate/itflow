@@ -1131,7 +1131,7 @@ if (isset($_POST['portal_quote_answer'])) {
 
 }
 
-if (isset($_POST['portal_sign_contract'])) {
+if (isset($_POST['portal_sign_contract']) || isset($_POST['portal_sign_contract_package'])) {
 
     validateCSRFToken();
 
@@ -1148,6 +1148,13 @@ if (isset($_POST['portal_sign_contract'])) {
     $state = contractSignatureState($round);
     if (!in_array($state['key'], ['sent', 'viewed'], true) || (string) $round['contract_signature_url_key'] === '') {
         flashAlert($state['key'] === 'withdrawn' ? "That request was withdrawn, so it wasn't signed" : 'It has already been signed', 'error');
+        redirect($back);
+    }
+    // Sent together with others - signed together (functions/contract_package.php)
+    if (count(contractPackageRounds($round)) > 1) {
+        [$f, $error] = contractSignatureFromInput($_POST);
+        $error = $error !== '' ? "$error They were not signed yet." : contractPackageClientSign($round, $f, (array) ($_POST['sign'] ?? []), 'portal', $session_contact_id);
+        flashAlert($error !== '' ? escapeHtml($error) : "Signed - thank you. We'll countersign them and email you a copy of each.", $error !== '' ? 'error' : 'success');
         redirect($back);
     }
     if (!hash_equals((string) $round['contract_signature_document_hash'], (string) ($_POST['document_hash'] ?? ''))) {

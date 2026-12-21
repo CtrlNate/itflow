@@ -548,8 +548,10 @@ function contractSignatureFromInput(array $in) {
  * today, to $to_name at $to_email ($contact_id when one of the client's
  * contacts). Anything still waiting is withdrawn, replaced by this. The
  * email has $note in it when given. [round id, whether the email was queued].
+ * $package marks it as sent together with others, which are emailed as one
+ * (contractPackageSend(), functions/contract_package.php).
  */
-function contractSignatureSend(array $row, $to_name, $to_email, $contact_id, $note, $user_id) {
+function contractSignatureSend(array $row, $to_name, $to_email, $contact_id, $note, $user_id, $package = '') {
     global $mysqli;
     $contract_id = intval($row['contract_id']);
     foreach (contractSignatureRounds($contract_id) as $round) {
@@ -562,8 +564,12 @@ function contractSignatureSend(array $row, $to_name, $to_email, $contact_id, $no
     mysqli_query($mysqli, "INSERT INTO contract_signatures SET contract_signature_contract_id = $contract_id, contract_signature_url_key = '$key',
         contract_signature_document = '" . mysqli_real_escape_string($mysqli, $document) . "', contract_signature_document_hash = '" . contractDocumentHash($document) . "',
         contract_signature_contact_id = " . intval($contact_id) . ", contract_signature_sent_to_name = '" . escapeSql($to_name) . "',
-        contract_signature_sent_to_email = '" . escapeSql($to_email) . "', contract_signature_sent_at = NOW(), contract_signature_sent_by = " . intval($user_id));
+        contract_signature_sent_to_email = '" . escapeSql($to_email) . "', contract_signature_sent_at = NOW(), contract_signature_sent_by = " . intval($user_id)
+        . ($package !== '' ? ", contract_signature_package = '" . escapeSql($package) . "'" : ''));
     $round_id = intval(mysqli_insert_id($mysqli));
+    if ($package !== '') {
+        return [$round_id, false];
+    }
     $queued = contractSignatureRequestEmail(contractSignatureRow($round_id), $note);
     return [$round_id, $queued];
 }
@@ -575,6 +581,8 @@ function contractSignatureRequestEmail(array $round, $note = '') {
     $company_name = (string) ($company['company_name'] ?? '');
     $by = mysqli_fetch_row(mysqli_query($mysqli, "SELECT user_name FROM users WHERE user_id = " . intval($round['contract_signature_sent_by'])))[0] ?? '';
     $term = contractTermLabel($round['contract_term_months']) . (!empty($round['contract_start_date']) ? ' from ' . date('M j, Y', strtotime($round['contract_start_date'])) : '');
+    $package_names = contractPackageNames($round);
+    $round['contract_name'] = contractPackageName($round);
     $sent = emailQueue([[
         'email' => (string) $round['contract_signature_sent_to_email'],
         'name' => (string) $round['contract_signature_sent_to_name'],
@@ -584,7 +592,7 @@ function contractSignatureRequestEmail(array $round, $note = '') {
         'title' => "$company_name sent you {$round['contract_name']} to sign",
         'intro' => ['Please read it and sign it online - it takes a minute, on a phone or a computer. Once we have countersigned, you will get a copy signed by both of us.'],
         'note' => trim((string) $note),
-        'summary' => array_filter(['Contract' => (string) $round['contract_name'], 'For' => (string) $round['client_name'], 'Term' => $term, 'Sent by' => (string) $by]),
+        'summary' => array_filter([$package_names !== '' ? 'Agreements' : 'Contract' => $package_names !== '' ? $package_names : (string) $round['contract_name'], 'For' => (string) $round['client_name'], 'Term' => $term, 'Sent by' => (string) $by]),
         'button' => ['label' => 'Review and sign', 'url' => contractSignatureUrl($round)],
     ], ['from' => contractEmailFrom(), 'sensitive' => true]);
     return (bool) $sent;
@@ -616,7 +624,9 @@ function contractSignatureWithdrawStale($client_id = 0, $contract_id = 0) {
         WHERE contract_signature_withdrawn_at IS NULL AND contract_signature_agent_signed_at IS NULL AND contract_signature_url_key <> ''
             AND contract_signature_sent_at IS NOT NULL AND (contract_status IN ('Ended', 'Cancelled') OR client_archived_at IS NOT NULL)"
         . (intval($client_id) ? " AND contract_client_id = " . intval($client_id) : '') . (intval($contract_id) ? " AND contract_id = " . intval($contract_id) : ''));
-    return max(0, mysqli_affected_rows($mysqli));
+    $withdrawn = max(0, mysqli_affected_rows($mysqli));
+    contractPackageWithdrawRest();
+    return $withdrawn;
 }
 
 /** SQL: the round's contract is still open to signing - a draft or active one, its client not archived. */
@@ -631,7 +641,9 @@ function contractSignatureWithdraw(array $round, $reason) {
     mysqli_query($mysqli, "UPDATE contract_signatures SET contract_signature_withdrawn_at = NOW(), contract_signature_withdrawn_reason = '" . escapeSql(mb_substr((string) $reason, 0, 255)) . "'
         WHERE contract_signature_id = " . intval($round['contract_signature_id']) . " AND contract_signature_withdrawn_at IS NULL
         AND NOT (contract_signature_client_signed_at IS NOT NULL AND contract_signature_agent_signed_at IS NOT NULL)");
-    return mysqli_affected_rows($mysqli) === 1;
+    $withdrawn = mysqli_affected_rows($mysqli) === 1;
+    contractPackageWithdrawRest();
+    return $withdrawn;
 }
 
 /*
@@ -650,6 +662,8 @@ function contractSignatureViewed(array $round, $who = '') {
     mysqli_query($mysqli, "UPDATE contract_signatures SET contract_signature_viewed_at = NOW() WHERE contract_signature_id = " . intval($round['contract_signature_id']) . " AND contract_signature_viewed_at IS NULL");
     if (mysqli_affected_rows($mysqli) === 1) {
         $who = trim((string) $who) !== '' ? trim((string) $who) . ' in the client portal' : 'the client, from its link';
+        contractPackageViewed($round);
+        $round['contract_name'] = contractPackageName($round);
         appNotify("Contract", escapeSql("{$round['contract_name']} for {$round['client_name']} was opened by $who"), contractAgentPath($round), intval($round['contract_client_id']), intval($round['contract_id']));
     }
 }
@@ -664,9 +678,9 @@ function contractAgentPath(array $row) {
  * 'link' or 'portal', $contact_id who signed in the portal. Once only, not a
  * withdrawn round, and only while the contract is a draft or active and its
  * client isn't archived. The agents are told, and the owner emailed, to
- * countersign. Whether it was signed.
+ * countersign - unless $tell is false. Whether it was signed.
  */
-function contractSignatureClientSign(array $round, array $f, $via, $contact_id = 0) {
+function contractSignatureClientSign(array $round, array $f, $via, $contact_id = 0, $tell = true) {
     global $mysqli, $config_base_url;
     $ip = getIP();
     $agent = mb_substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255);
@@ -685,6 +699,10 @@ function contractSignatureClientSign(array $round, array $f, $via, $contact_id =
     $name = escapeSql($f['name']);
     $where = $via === 'portal' ? 'in the client portal' : 'from its link';
     logAudit("Contract", "Sign", "$name signed contract " . escapeSql($round['contract_name']) . " for " . escapeSql($round['client_name']) . " $where", intval($round['contract_client_id']), intval($round['contract_id']));
+    if (!$tell) {
+        return true;
+    }
+    $round['contract_name'] = contractPackageName($round);
     appNotify("Contract", escapeSql("{$f['name']} signed {$round['contract_name']} for {$round['client_name']} - it is ready to countersign"), contractAgentPath($round), intval($round['contract_client_id']), intval($round['contract_id']));
     if (!empty($round['owner_email'])) {
         emailQueue([['email' => $round['owner_email'], 'name' => $round['owner_name'], 'footnote' => 'You look after this contract in ITFlow.']],
@@ -754,11 +772,15 @@ function contractSignatureSignedEmail(array $round, $attach = true) {
     }
     $attachments = [];
     if ($attach) {
-        $file = billingEmailPdf(contractPdf(contractRow($round['contract_id']), $round));
-        if ($file) {
-            $attachments[] = $file;
+        // Each one's, when it was signed together with others (functions/contract_package.php)
+        foreach (contractPackageRounds($round) as $one) {
+            $file = billingEmailPdf(contractPdf(contractRow($one['contract_id']), $one));
+            if ($file) {
+                $attachments[] = $file;
+            }
         }
     }
+    $round['contract_name'] = contractPackageName($round);
     return emailQueue($recipients, "Signed: {$round['contract_name']} - $company_name", [
         'kind' => 'Contract', 'tone' => 'success',
         'title' => "{$round['contract_name']} is signed",
@@ -775,9 +797,11 @@ function contractSignatureSignedEmail(array $round, $attach = true) {
  * The signature block - the client's and ours, each the picture drawn or the
  * name typed, the name, title and date; an empty line to sign on while not
  * signed. $image_url gives a side's picture an address (the client portal
- * allows no data: pictures); otherwise the picture is put in the page.
+ * allows no data: pictures); otherwise the picture is put in the page. $slot
+ * is HTML for the client's side while it isn't signed - the Sign here box of
+ * includes/contract_package.php.
  */
-function contractSignatureBlockHtml(array $row, $round = null, $image_url = null) {
+function contractSignatureBlockHtml(array $row, $round = null, $image_url = null, $slot = '') {
     $company = billingCompany();
     $sides = [
         'client' => ['for' => (string) $row['client_name']],
@@ -786,6 +810,10 @@ function contractSignatureBlockHtml(array $row, $round = null, $image_url = null
     $html = '<div class="itflow-contract-signatures">';
     foreach ($sides as $side => $info) {
         $signed = $round && !empty($round["contract_signature_{$side}_signed_at"]);
+        if ($slot !== '' && $side === 'client' && !$signed) {
+            $html .= '<div class="itflow-contract-signature" data-contract-signature="client"><div class="itflow-contract-doc-label">Signed for ' . escapeHtml($info['for']) . '</div>' . $slot . '</div>';
+            continue;
+        }
         $html .= '<div class="itflow-contract-signature' . ($signed ? ' is-signed' : '') . '" data-contract-signature="' . $side . '">';
         $html .= '<div class="itflow-contract-doc-label">Signed for ' . escapeHtml($info['for']) . '</div>';
         $html .= '<div class="itflow-contract-signature-mark">';
@@ -855,7 +883,7 @@ function contractSignatureCheckChanged(array $row) {
         return null;
     }
     $as_of = date('Y-m-d', strtotime((string) $round['contract_signature_sent_at']));
-    if (contractDocumentIs($row, $as_of, $round['contract_signature_document_hash'])) {
+    if (contractDocumentIs(contractPackageRow($row, $round), $as_of, $round['contract_signature_document_hash'])) {
         return null;
     }
     return contractSignatureWithdraw($round, 'The contract was changed after it was sent') ? $round : null;
@@ -867,7 +895,7 @@ function contractSignatureOutdated(array $row, array $round) {
         return false;
     }
     $as_of = date('Y-m-d', strtotime((string) $round['contract_signature_sent_at']));
-    return !contractDocumentIs($row, $as_of, $round['contract_signature_document_hash']);
+    return !contractDocumentIs(contractPackageRow($row, $round), $as_of, $round['contract_signature_document_hash']);
 }
 
 /** A contract as a PDF - the copy of a round ($round) when given, else the document as it is today. ['name', 'data']. */

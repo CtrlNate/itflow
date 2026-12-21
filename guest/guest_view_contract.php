@@ -30,6 +30,25 @@ $waiting = in_array($state['key'], ['sent', 'viewed'], true);
 
 contractSignatureViewed($round);
 
+$signer_title = intval($round['contract_signature_contact_id']) ? (string) (mysqli_fetch_row(mysqli_query($mysqli, "SELECT contact_title FROM contacts WHERE contact_id = " . intval($round['contract_signature_contact_id'])))[0] ?? '') : '';
+
+// Sent together with others - all of them on one page (functions/contract_package.php)
+$package_rounds = contractPackageRounds($round);
+if (count($package_rounds) > 1) {
+    $contract_package = [
+        'rounds' => $package_rounds, 'action' => 'guest_post.php', 'submit' => 'sign_contract_package',
+        'fields' => ['contract_signature_id' => intval($round['contract_signature_id']), 'key' => $round['contract_signature_url_key']],
+        'signer' => ['name' => (string) $round['contract_signature_sent_to_name'], 'title' => $signer_title],
+        'pdf_url' => function ($one) {
+            return 'guest_post.php?export_contract_pdf=1&id=' . intval($one['contract_signature_id']) . '&key=' . rawurlencode((string) $one['contract_signature_url_key']);
+        },
+        'image_url' => null,
+    ];
+    require $_SERVER['DOCUMENT_ROOT'] . '/includes/contract_package.php';
+    require_once $_SERVER['DOCUMENT_ROOT'] . '/includes/footer.php';
+    exit();
+}
+
 $contract_paper = [
     'row' => $contract,
     'round' => $round,
@@ -38,7 +57,7 @@ $contract_paper = [
 $signature_pad = [
     'id' => 'sign',
     'name' => (string) $round['contract_signature_sent_to_name'],
-    'title' => intval($round['contract_signature_contact_id']) ? (string) (mysqli_fetch_row(mysqli_query($mysqli, "SELECT contact_title FROM contacts WHERE contact_id = " . intval($round['contract_signature_contact_id'])))[0] ?? '') : '',
+    'title' => $signer_title,
     'agree' => 'I have read this contract and agree to it for ' . $round['client_name'] . ', and to signing it electronically',
 ];
 

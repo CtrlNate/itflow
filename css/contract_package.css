@@ -1,0 +1,48 @@
+/* Agreements signed together (includes/contract_package.php) - the Sign here box on each, and the panel beside them */
+.itflow-contract-slot {
+    display: block;
+    cursor: pointer;
+}
+.itflow-contract-slot-todo {
+    font-weight: 600;
+}
+.itflow-contract-slot:not(.is-signed) {
+    margin-top: .5rem;
+    padding: 1rem;
+    border: 2px dashed var(--bs-primary);
+    border-radius: var(--bs-border-radius);
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+}
+.itflow-contract-slot .form-check-input {
+    margin-right: .5rem;
+}
+.itflow-contract-slot.is-signed .form-check-input {
+    float: right;
+}
+.itflow-contract-slot [hidden] {
+    display: none;
+}
+.itflow-contract-slot canvas {
+    max-width: 100%;
+    max-height: 4.25rem;
+}
+[data-bs-theme="dark"] .itflow-contract-slot canvas {
+    filter: invert(1) hue-rotate(180deg);
+}
+.itflow-contract-package-paper {
+    scroll-margin-top: 1rem;
+}
+@media (min-width: 992px) {
+    .itflow-contract-package-panel {
+        position: sticky;
+        top: 1rem;
+        max-height: calc(100vh - 2rem);
+        overflow-y: auto;
+    }
+}
+@media print {
+    .itflow-contract-package-paper + .itflow-contract-package-paper {
+        break-before: page;
+    }
+}

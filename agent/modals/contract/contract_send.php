@@ -47,6 +47,9 @@ if (!$contract || !contractSignaturesReady() || in_array($contract['contract_sta
     $unfilled = contractUnfilled(contractDocumentHtml($contract));
     // Waiting for what it sits under to be signed (functions/contract_master.php)
     $held = contractMasterHold($contract);
+    // The agreements under it that can go with it, signed from the same link (functions/contract_package.php)
+    $together = contractPackageChoices($contract);
+    $package_ids = array_merge([intval($contract['contract_id'])], array_keys($together));
     $draft_start = $contract['contract_status'] === 'Draft' ? (!empty($contract['contract_start_date']) ? date('M j, Y', strtotime($contract['contract_start_date'])) : 'the day it is countersigned') : '';
     ?>
 
@@ -69,6 +72,24 @@ if (!$contract || !contractSignaturesReady() || in_array($contract['contract_sta
         <?php } ?>
         <?php if ($unfilled) { ?>
             <div class="alert alert-warning small py-2" data-contract-unfilled><i class="fas fa-fw fa-exclamation-triangle me-1"></i>Nothing fills in <?= escapeHtml(implode(', ', array_map(function ($word) { return "[$word]"; }, $unfilled))) ?> - it goes out as written. Edit the contract first to fill it in.</div>
+        <?php } ?>
+
+        <?php if ($together) { ?>
+            <div class="mb-3" data-contract-together>
+                <label class="form-label">Sign together with it</label>
+                <?php foreach ($together as $id => $child) {
+                    $child_unfilled = contractUnfilled(contractDocumentHtml(['contract_package_ids' => $package_ids] + contractRow($id)));
+                    $child_note = implode(' · ', array_filter([$child['out'] ? 'out for signature - ticked, that request is withdrawn' : ($child['signed'] ? 'signed already' : ''),
+                        $child_unfilled ? 'nothing fills in [' . implode('], [', $child_unfilled) . ']' : ''])); ?>
+                    <div class="form-check" style="margin-left: <?= 1.5 * min(4, $child['depth']) ?>rem;">
+                        <input class="form-check-input" type="checkbox" name="together[]" value="<?= $id ?>" id="together<?= $id ?>"<?= $child['pick'] ? ' checked' : '' ?>
+                            data-together-parent="<?= intval($child['contract_parent_id']) ?>"<?= $child['signed'] ? ' data-together-signed' : '' ?>>
+                        <label class="form-check-label" for="together<?= $id ?>"><?= escapeHtml($child['contract_name']) ?><?php if ($child_note !== '') { ?> <span class="small text-secondary">(<?= escapeHtml($child_note) ?>)</span><?php } ?></label>
+                    </div>
+                <?php } ?>
+                <div class="form-text">One link and one email. They sign each one where it is marked, all of them or none, and you countersign them together.</div>
+            </div>
+            <script src="<?= staticFileUrl('/js/contract_together.js') ?>"></script>
         <?php } ?>
 
         <label class="form-label">Who signs for <?= escapeHtml($contract['client_name']) ?></label>

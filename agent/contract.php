@@ -238,6 +238,13 @@ if (!$contract || ($client_url && intval($contract['contract_client_id']) !== in
                                     <li><i class="fas fa-fw <?= $icon ?>"></i><span><?= escapeHtml($what) ?><span class="d-block small text-body-secondary"><?= escapeHtml(implode(' · ', array_filter([$when, $detail]))) ?></span></span></li>
                                 <?php } ?>
                             </ul>
+                            <?php // Sent together with others - signed, countersigned and withdrawn as one (functions/contract_package.php)
+                            $together = array_filter(contractPackageRounds($latest), function ($one) use ($contract_id) { return intval($one['contract_id']) !== $contract_id; });
+                            if ($together) { ?>
+                                <div class="small text-body-secondary mb-3" data-contract-together><i class="fas fa-fw fa-layer-group me-1"></i>Sent together with <?= implode(', ', array_map(function ($one) use ($client_id) {
+                                    return '<a href="contract.php?client_id=' . $client_id . '&contract_id=' . intval($one['contract_id']) . '">' . escapeHtml($one['contract_name']) . '</a>';
+                                }, $together)) ?></div>
+                            <?php } ?>
                             <?php if ($latest_state['key'] === 'sent' || $latest_state['key'] === 'viewed') { ?>
                                 <label class="form-label small text-body-secondary mb-1">Signing link</label>
                                 <div class="input-group input-group-sm mb-3">
@@ -264,7 +271,7 @@ if (!$contract || ($client_url && intval($contract['contract_client_id']) !== in
                                                     data-confirm-title="Send the link again?" data-confirm-text="To <?= escapeHtml($latest['contract_signature_sent_to_name'] . ' at ' . $latest['contract_signature_sent_to_email']) ?>." data-confirm-button="Send"><i class="fas fa-fw fa-paper-plane text-secondary me-2"></i>Send the Link Again</a>
                                             <?php } ?>
                                             <a class="dropdown-item text-danger confirm-link" href="post.php?withdraw_contract_signature=<?= intval($latest['contract_signature_id']) ?>&csrf_token=<?= $_SESSION['csrf_token'] ?>"
-                                                data-confirm-title="Withdraw the request?" data-confirm-text="Its link stops working for signing<?= $latest_state['key'] === 'countersign' ? ' - the signature already on it is set aside' : '' ?>." data-confirm-button="Withdraw"><i class="fas fa-fw fa-undo me-2"></i>Withdraw</a>
+                                                data-confirm-title="Withdraw the request?" data-confirm-text="Its link stops working for signing<?= $latest_state['key'] === 'countersign' ? ' - the signature already on it is set aside' : '' ?>.<?= $together ? ' The agreements sent with it are withdrawn too.' : '' ?>" data-confirm-button="Withdraw"><i class="fas fa-fw fa-undo me-2"></i>Withdraw</a>
                                         </div>
                                     </div>
                                 <?php } ?>

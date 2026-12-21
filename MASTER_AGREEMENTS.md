@@ -9,6 +9,13 @@ This branch (`feature/master-agreements`) gives ITFlow contracts a parent. A cli
 - **Template parent.** A template can name another template its contracts sit under ("Contracts from it sit under"). When a contract is made from it, it sits under the client's latest contract from that template, Active before Draft and then the latest start date. This works through New Contract (picking the template preselects the MSA), New Client and client onboarding.
 - **Placeholders.** `[Master Contract]`, `[Master Date]` and `[Master Start Date]` come from the top of the path. `[Parent Contract]`, `[Parent Date]` and `[Parent Start Date]` come from the contract directly above. For a SOW directly under its MSA they are the same. The dates are the day that contract was signed by both sides. Until then they stay as written, so Send to Sign lists them as unfilled.
 - **Hold.** "Sent to sign once that is signed" holds a contract until the one directly above it has a round signed by both sides. Send to Sign says why and disables Send, the send handler and `api/v1/contracts/send.php` refuse, and onboarding starts the contract as a draft without sending it.
+- **Signing package.** Send to Sign lists the draft and active agreements under a contract, to go with it. The client gets one email and one link, reads every agreement on one page, gives a name and signature once, and ticks Sign here on each. It works from the link and in the client portal. You countersign them together, and the client gets one email with a PDF of each.
+  - Each agreement keeps its own round, document and fingerprint, so a SOW can be replaced later without the MSA.
+  - It is all or nothing. When one is withdrawn, changed, cancelled or deleted while they are out, the rest are withdrawn too.
+  - A hold is met when the contract above goes in the same package.
+  - `[Master Date]` and `[Parent Date]` read "the day it is signed by both" for a contract in the same package, because there is no date yet.
+  - Rates, net terms and SLAs a contract leaves empty come from the ones above it in the package, even while those are drafts.
+  - The API's `send.php` sends one contract at a time.
 - **Response times switch.** "Show response times on the document", on the Cover tab of contracts and templates. When it is off, the document leaves out its Response times section. Tickets still get the contract's SLAs, and `[SLA]` in the terms is still filled in.
 - **API.** The contracts API reads, creates and updates `contract_parent_id`, `contract_require_parent_signed` and `contract_show_slas`, through the same checks as the form.
 - **Delete and cancel.** Deleting a contract leaves the ones directly under it in place, with no parent, and the delete confirmation says so. Upstream still refuses to delete a contract signed by both. The Cancel window lists the active contracts under it and can cancel them too, on the same last day or sooner where one ends sooner. That is off by default. Ending or archiving a contract leaves the ones under it as they are.
@@ -21,6 +28,8 @@ The columns come from a script of its own, not from ITFlow's database updates. T
 cd scripts
 sudo -u <the owner of the ITFlow files> php master_agreements_schema.php
 ```
+
+Run it again after updating the branch: `contract_signatures.contract_signature_package`, for signing packages, came later than the others. Without it, everything but packages works.
 
 The script adds each column only when `information_schema` shows it missing, so you can run it again at any time. `scripts/master_agreements_schema.sql` has the same columns as plain SQL.
 
@@ -35,7 +44,8 @@ Until the script has run, `contractMastersReady()` is false and the feature is d
 
 Most of the work is in new files, which never conflict:
 
-- `functions/contract_master.php`
+- `functions/contract_master.php`, `functions/contract_package.php`
+- `includes/contract_package.php`, `css/contract_package.css`, `js/contract_package.js`, `js/contract_together.js`
 - `scripts/master_agreements_schema.php`, `scripts/master_agreements_schema.sql`
 - `MASTER_AGREEMENTS.md`
 
@@ -44,18 +54,20 @@ The hooks into upstream files are small. Watch these most closely, because upstr
 | File | What the branch touches |
 | --- | --- |
 | `functions/contract.php` | `CONTRACT_TYPES` (Document), `contractClientActive()`, `contractFromInput()` (fields and checks), `contractTermsSetSql()`, `contractSetSql()`, `contractFromTemplateAdd()`, `contractUpdate()` (audit), `contractDeleteWarning()` |
-| `functions/contract_signature.php` | `contractPlaceholderValues()` (merges the master values), and in `contractDocumentHtml()` the Response times section and what a Document leaves out |
-| `functions/contract_billing.php` | `contractTermsContracts()` and `contractInForceSql()` leave out Documents |
+| `functions/contract_signature.php` | `contractPlaceholderValues()` (merges the master values), and in `contractDocumentHtml()` the Response times section and what a Document leaves out. For packages: `contractSignatureSend()`, the request and signed emails, `contractSignatureClientSign()`, the two withdraw functions, `contractSignatureViewed()`, `contractSignatureCheckChanged()`, `contractSignatureOutdated()` and `contractSignatureBlockHtml()` |
+| `functions/contract_billing.php` | `contractTermsContracts()` and `contractInForceSql()` leave out Documents, and `contractUsualTerms()` asks a package's contracts first |
 | `agent/modals/contract/contract_form.php` | Template data, the parent select and hold switch, and the response-times switch |
 | `admin/modals/contract_template/contract_template_form.php` | The parent template select, the hold switch and the response-times switch |
 | `js/contract_form.js` | `pickParent()`, `loadMasters()`, hiding the Cover tab for a Document, and the two switches in the template fill list |
 | `agent/contract.php` | The "Under" link in the header and the "Agreements under it" card |
-| `agent/post/contract.php` | Cancelling the contracts under it in `cancel_contract`, hold check in `send_contract_signature`, release on `delete_contract`, no prepaid hours on a Document |
+| `agent/post/contract.php` | Cancelling the contracts under it in `cancel_contract`, sending a package and the hold check in `send_contract_signature`, countersigning one in `countersign_contract`, release on `delete_contract`, no prepaid hours on a Document |
 | `agent/post/client_onboarding.php` | Hold check before the agreement step sends |
 | `agent/contracts.php`, `agent/modals/contract/contract_send.php`, `agent/modals/contract/contract_cancel.php` | The list icon and type filter, the hold alert, and the contracts under it |
 | `admin/post/contract_template.php` | Copy columns, and the parent template cleared when a template is deleted |
+| `guest/guest_view_contract.php`, `guest/guest_post.php`, `client/contract.php`, `client/post.php`, `includes/contract_paper.php` | Showing and signing a package |
+| `agent/modals/contract/contract_countersign.php` | Countersigning a package |
 | `agent/ajax.php` | `get_contract_masters`, for New Contract opened without a client |
 | `api/v1/contracts/` | `contract_map.php`, `update.php` (`contract_id` for the checks), `send.php` (hold), `delete.php` (release), `create.php` (docs) |
-| `functions.php`, `includes/contract_placeholders.php`, `agent/modals/contract/contract_hours_add.php`, `api/v1/contract_hours/create.php` | One line each |
+| `functions.php` (two lines), `includes/contract_placeholders.php`, `agent/modals/contract/contract_hours_add.php`, `api/v1/contract_hours/create.php` | One line each |
 
 After a rebase, check that the signed-document guarantee still holds: sign a contract on plain upstream, apply the branch and the script, and confirm the contract's signed copy still verifies.
